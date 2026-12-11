@@ -4,6 +4,11 @@ name: Build & test
 # 1. Runs the core unit tests.  2. Compiles the iOS app (unsigned) for Simulator and device.
 on:
   push:
+    paths-ignore:
+      - 'web/**'
+      - 'web-tests/**'
+      - '.github/workflows/pages.yml'
+      - '*.md'
   pull_request:
   workflow_dispatch:
 

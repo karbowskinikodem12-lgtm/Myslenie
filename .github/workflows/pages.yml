@@ -1,0 +1,58 @@
+name: Web app (GitHub Pages)
+
+# Tests and publishes the MINDSTRONG web app (folder web/) to GitHub Pages.
+# Open it on iPhone in Safari: https://<owner>.github.io/<repo>/
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'web-tests/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests (adaptive engine, pulse analyser, synth)
+        run: node --test web-tests/*.test.mjs
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stamp version
+        run: |
+          mkdir _site
+          cp -R web/. _site/
+          VERSION="1.0.${{ github.run_number }} (${GITHUB_SHA::7})"
+          printf '{ "version": "%s" }\n' "$VERSION" > _site/version.json
+          sed -i "s/__BUILD_ID__/${{ github.run_number }}-${GITHUB_SHA::7}/" _site/sw.js
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          # Turns GitHub Pages on (source: GitHub Actions) the first time, if allowed.
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

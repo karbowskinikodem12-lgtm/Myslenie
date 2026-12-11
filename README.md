@@ -6,9 +6,19 @@ A native iOS (Swift + SwiftUI) mental-training and relaxation app. Put in your *
 
 *Above: an offline test render. A scripted test heart-rate curve drives the app's real adaptive engine and synthesiser. Listen to it in [`Docs/adaptive-soundscape-demo.m4a`](Docs/adaptive-soundscape-demo.m4a). The app itself never simulates heart rate.*
 
-> **No Mac? Only an iPhone?** GitHub's Mac servers build the app automatically on every change.
-> * **Free:** install the ready-made `.ipa` with SideStore and your normal Apple ID. See **[SETUP-FREE.md](SETUP-FREE.md)**.
-> * **Paid ($99/yr Apple Developer Program, most reliable heart-rate access):** install through TestFlight. See **[SETUP-IPHONE-ONLY.md](SETUP-IPHONE-ONLY.md)**.
+## 📱 Only an iPhone? Use the free web app
+
+**Open on your iPhone in Safari: https://karbowskinikodem12-lgtm.github.io/Myslenie/**
+
+Then tap **Share › Add to Home Screen**. It's free, needs no computer and no Apple Developer account, and works offline. Full guide: **[SETUP-WEB.md](SETUP-WEB.md)**.
+
+The web version measures your **real pulse with the iPhone camera**: rest a fingertip over the rear camera and flash (photoplethysmography, the same optical principle as watch and earbud sensors). Apple does not let websites read AirPods or Apple Health heart rate, so the AirPods Pro 3 sensor is only usable from the native app below. Everything else works: the same adaptive engine, soundscape synthesiser, calibration, breathing guidance, progress and six screens.
+
+[![Web app](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/pages.yml/badge.svg)](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/pages.yml)
+
+> **Native iOS app (AirPods Pro 3 heart rate)**: GitHub's Mac servers build it automatically on every change, but installing it on an iPhone needs either
+> * **a computer once** (free): install the ready-made `.ipa` with SideStore and your normal Apple ID. See **[SETUP-FREE.md](SETUP-FREE.md)**, or
+> * **the $99/yr Apple Developer Program** (no computer): install through TestFlight. See **[SETUP-IPHONE-ONLY.md](SETUP-IPHONE-ONLY.md)**.
 >
 > [![Build & test](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/build.yml/badge.svg)](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/build.yml)
 

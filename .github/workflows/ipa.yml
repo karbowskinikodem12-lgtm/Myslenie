@@ -13,6 +13,11 @@ name: Build iPhone app file (free sideload)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'web/**'
+      - 'web-tests/**'
+      - '.github/workflows/pages.yml'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
