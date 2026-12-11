@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>MINDSTRONG</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>MINDSTRONG reads your heart rate (for example from AirPods Pro 3 or Apple Watch) to adapt the soundscape to you and to learn your personal resting baseline. Your data never leaves this iPhone.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>iOS delivers live heart rate to apps during a workout session, so MINDSTRONG runs each relaxation session as a Mind and Body workout. Sessions are only saved to Health if you turn that on in Settings.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>MINDSTRONG uses head movement from your AirPods and iPhone motion only to notice when you are moving, so a higher heart rate from movement isn't mistaken for tension.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+</dict>
+</plist>
