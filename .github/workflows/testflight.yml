@@ -1,0 +1,160 @@
+name: Deliver to TestFlight
+
+# Builds, signs and uploads MINDSTRONG to TestFlight entirely on GitHub's macOS
+# machines, so you only need an iPhone. Start it from the Actions tab › "Deliver to
+# TestFlight" › Run workflow.
+#
+# Required (Settings › Secrets and variables › Actions):
+#   Secrets:   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (full text of the .p8 file), APPLE_TEAM_ID
+#   Variables: BUNDLE_ID   (e.g. com.yourname.mindstrong)
+# See SETUP-IPHONE-ONLY.md for where to find each value.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ vars.BUNDLE_ID }}
+      RUN_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check configuration
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID(secret)"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID(secret)"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8(secret)"
+          [ -z "$TEAM_ID" ] && missing="$missing APPLE_TEAM_ID(secret)"
+          [ -z "$BUNDLE_ID" ] && missing="$missing BUNDLE_ID(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing — see SETUP-IPHONE-ONLY.md"
+            exit 1
+          fi
+          echo "Bundle ID: $BUNDLE_ID  Team: $TEAM_ID  Build: $RUN_NUMBER"
+
+      - name: Select newest stable Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Write App Store Connect API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Create signing key and certificate request
+        run: |
+          mkdir -p "$RUNNER_TEMP/signing"
+          cd "$RUNNER_TEMP/signing"
+          /usr/bin/openssl genrsa -out key.pem 2048
+          /usr/bin/openssl req -new -key key.pem -out request.csr -subj "/CN=MINDSTRONG CI/O=$TEAM_ID/C=US"
+
+      - name: Register bundle ID, certificate and profile (App Store Connect API)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/python" ci/asc.py prepare "$RUNNER_TEMP/signing" | tee "$RUNNER_TEMP/asc.log"
+          PROFILE_NAME=$(grep '^PROFILE_NAME=' "$RUNNER_TEMP/asc.log" | cut -d= -f2-)
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Install certificate and profile
+        run: |
+          cd "$RUNNER_TEMP/signing"
+          KEYCHAIN="$RUNNER_TEMP/ci.keychain-db"
+          KC_PW=$(uuidgen)
+          P12_PW=$(uuidgen)
+          /usr/bin/openssl x509 -inform DER -in distribution.cer -out distribution.pem
+          /usr/bin/openssl pkcs12 -export -inkey key.pem -in distribution.pem -out distribution.p12 -passout pass:"$P12_PW"
+          curl -fsSL -o wwdr.cer https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security create-keychain -p "$KC_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PW" "$KEYCHAIN"
+          security import wwdr.cer -k "$KEYCHAIN" -T /usr/bin/codesign || true
+          security import distribution.p12 -k "$KEYCHAIN" -P "$P12_PW" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PW" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+          security cms -D -i profile.mobileprovision > profile.plist
+          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" profile.plist)
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp profile.mobileprovision "$dir/$UUID.mobileprovision"
+          done
+          echo "Installed profile $PROFILE_NAME ($UUID)"
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild -project MindStrong.xcodeproj -scheme MindStrong -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MindStrong.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" \
+            CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
+            archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      - name: Upload to TestFlight
+        run: |
+          python3 - <<'PY'
+          import os, plistlib
+          opts = {
+              "method": "app-store-connect",
+              "destination": "upload",
+              "teamID": os.environ["TEAM_ID"],
+              "signingStyle": "manual",
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {os.environ["BUNDLE_ID"]: os.environ["PROFILE_NAME"]},
+              "uploadSymbols": True,
+              "manageAppVersionAndBuildNumber": False,
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as f:
+              plistlib.dump(opts, f)
+          PY
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/MindStrong.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log
+          grep -qE "EXPORT SUCCEEDED|Upload succeeded|Uploaded" export.log
+          echo "::notice::Build $RUN_NUMBER uploaded. It appears in the TestFlight app on your iPhone after Apple finishes processing (usually 5–30 minutes)."
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs
+          path: "*.log"
+          if-no-files-found: ignore
+
+      - name: Clean up keychain and key
+        if: always()
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP"/AuthKey_*.p8

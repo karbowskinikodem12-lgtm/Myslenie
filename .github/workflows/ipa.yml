@@ -1,0 +1,93 @@
+name: Build iPhone app file (free sideload)
+
+# Builds MINDSTRONG on GitHub's macOS machines and publishes .ipa files on the
+# Releases page, ready to install for free with SideStore (see SETUP-FREE.md).
+#
+#   MindStrong.ipa        full app, requests the HealthKit entitlement (heart rate)
+#   MindStrong-Lite.ipa   same app without the HealthKit entitlement, in case your free
+#                         Apple ID can't sign HealthKit. Sound works; no live heart rate.
+#
+# Stable download links (open in Safari on your iPhone):
+#   https://github.com/<owner>/<repo>/releases/latest/download/MindStrong.ipa
+#   https://github.com/<owner>/<repo>/releases/latest/download/MindStrong-Lite.ipa
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipa
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest stable Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build for iPhone (Release, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project MindStrong.xcodeproj -scheme MindStrong -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Package IPA files
+        run: |
+          APP=build/Build/Products/Release-iphoneos/MindStrong.app
+          test -d "$APP"
+
+          # Full: ad-hoc signature that carries the entitlements, so SideStore knows to
+          # request HealthKit when it re-signs the app with your Apple ID.
+          rm -rf full && mkdir -p full/Payload && cp -R "$APP" full/Payload/
+          codesign --force --sign - --timestamp=none \
+            --entitlements Config/MindStrong.entitlements full/Payload/MindStrong.app
+          codesign -d --entitlements - full/Payload/MindStrong.app
+          (cd full && zip -qry ../MindStrong.ipa Payload)
+
+          # Lite: no entitlements at all.
+          rm -rf lite && mkdir -p lite/Payload && cp -R "$APP" lite/Payload/
+          codesign --force --sign - --timestamp=none lite/Payload/MindStrong.app
+          (cd lite && zip -qry ../MindStrong-Lite.ipa Payload)
+
+          ls -lh *.ipa
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          SHA=$(git rev-parse --short HEAD)
+          cat > notes.md <<EOF
+          MINDSTRONG build ${{ github.run_number }} (commit ${SHA}).
+
+          **Install for free with SideStore:** see [SETUP-FREE.md](https://github.com/${{ github.repository }}/blob/main/SETUP-FREE.md).
+
+          - **MindStrong.ipa**: full app with heart rate (HealthKit).
+          - **MindStrong-Lite.ipa**: use only if the full one fails to install. The soundscape works, but there's no live heart rate.
+
+          These files are not signed for the App Store. SideStore signs them with your own Apple ID on your iPhone.
+          EOF
+          gh release create "$TAG" MindStrong.ipa MindStrong-Lite.ipa \
+            --title "MINDSTRONG build ${{ github.run_number }}" --notes-file notes.md --latest
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-build-log
+          path: build.log
+          if-no-files-found: ignore

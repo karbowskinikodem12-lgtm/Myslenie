@@ -6,6 +6,12 @@ A native iOS (Swift + SwiftUI) mental-training and relaxation app. Put in your *
 
 *Above: an offline test render. A scripted test heart-rate curve drives the app's real adaptive engine and synthesiser. Listen to it in [`Docs/adaptive-soundscape-demo.m4a`](Docs/adaptive-soundscape-demo.m4a). The app itself never simulates heart rate.*
 
+> **No Mac? Only an iPhone?** GitHub's Mac servers build the app automatically on every change.
+> * **Free:** install the ready-made `.ipa` with SideStore and your normal Apple ID. See **[SETUP-FREE.md](SETUP-FREE.md)**.
+> * **Paid ($99/yr Apple Developer Program, most reliable heart-rate access):** install through TestFlight. See **[SETUP-IPHONE-ONLY.md](SETUP-IPHONE-ONLY.md)**.
+>
+> [![Build & test](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/build.yml/badge.svg)](https://github.com/karbowskinikodem12-lgtm/Myslenie/actions/workflows/build.yml)
+
 ---
 
 ## What it does
@@ -57,7 +63,7 @@ So MINDSTRONG runs each session (and calibration) as a **Mind and Body** workout
 
 ## Run it
 
-1. Open `MindStrong/MindStrong.xcodeproj` in Xcode 26+.
+1. Open `MindStrong.xcodeproj` in Xcode 26+.
 2. Select the **MindStrong** target › **Signing & Capabilities**:
    * choose your **Team**
    * change the bundle identifier from `com.example.mindstrong` to something unique, e.g. `com.yourname.mindstrong`
@@ -78,7 +84,6 @@ If no heart rate appears, check the following:
 The platform-independent core (adaptive engine, calibration statistics, preference learning, progress analytics, storage, breathing patterns, synthesiser) is plain Foundation code. It's shared by the app and a Swift package, so it can be tested anywhere:
 
 ```bash
-cd MindStrong
 swift test                 # 31 unit tests (macOS or Linux)
 ./Tools/render-demo.sh     # renders mindstrong-demo.wav + timeline CSV with a scripted test curve
 ```
@@ -110,7 +115,9 @@ xcodebuild -project MindStrong.xcodeproj -scheme MindStrong -destination 'generi
 ## Architecture
 
 ```
-MindStrong/
+(repository root)
+├── .github/workflows/        build.yml (tests + compile on every push), testflight.yml (sign + upload)
+├── ci/asc.py                 App Store Connect API helper (bundle ID, HealthKit, certificate, profile)
 ├── MindStrong.xcodeproj         Xcode project (folder-synchronised, Xcode 16+ format)
 ├── Config/                      Info.plist (usage strings, background modes), entitlements
 ├── MindStrong/
@@ -148,14 +155,16 @@ MindStrong/
 
 ## Honest status
 
-**Verified** (in a Linux build environment with Swift 6.1):
-* The core logic compiles, and all 31 unit tests pass.
-* The synthesiser was rendered and measured. Loudness stays even while brightness falls from about 3.4 kHz to about 1 kHz at full calm. There's no clipping.
-* Every Swift file parses, and the project file parses as a valid Xcode project.
+**Verified automatically on every push** (GitHub Actions, macOS, Xcode 26.6 / iOS SDK 26.5):
+* All 31 core unit tests pass.
+* The full app compiles for the iOS Simulator and for iPhone with no errors or warnings.
+* An installable `.ipa` is published on the Releases page.
+
+**Verified offline:** the synthesiser was rendered and measured. Loudness stays even while brightness falls from about 3.4 kHz to about 1 kHz at full calm, with no clipping.
 
 **Not yet verified:**
-* **Compiling the iOS layer** (SwiftUI, HealthKit, AVFoundation, CoreMotion) in Xcode. No Mac was available, so expect possibly a few small compile fixes on the first build.
-* **Running on an iPhone**, and AirPods Pro 3 heart rate arriving through the iOS 26 workout session. This follows Apple's documented route for third-party apps but needs real hardware to confirm.
+* Running on a real iPhone with AirPods Pro 3 heart rate arriving through the iOS 26 workout session. This follows Apple's documented route for third-party apps but needs real hardware to confirm.
+* Whether a **free** Apple ID (SideStore) is allowed the HealthKit entitlement. If it isn't, use the Lite build (no live heart rate) or the paid TestFlight route.
 * Sessions keep running with the screen locked through the `audio` background mode.
 
 MINDSTRONG is a relaxation tool, not a medical device. It does not diagnose, treat or monitor any condition.
