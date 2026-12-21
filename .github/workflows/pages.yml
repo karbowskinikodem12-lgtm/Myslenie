@@ -1,13 +1,15 @@
 name: Web app (GitHub Pages)
 
-# Tests and publishes the MINDSTRONG web app (folder web/) to GitHub Pages.
-# Open it on iPhone in Safari: https://<owner>.github.io/<repo>/
+# Tests and publishes to GitHub Pages:
+#   MINDSTRONG web app (folder web/)        -> https://<owner>.github.io/<repo>/
+#   Swim Elite Pro (folder swim/, React)    -> https://<owner>.github.io/<repo>/swim/
 on:
   push:
     branches: [main]
     paths:
       - 'web/**'
       - 'web-tests/**'
+      - 'swim/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -30,6 +32,11 @@ jobs:
           node-version: 22
       - name: Unit tests (adaptive engine, pulse analyser, synth)
         run: node --test web-tests/*.test.mjs
+      - name: Swim Elite Pro – install and unit tests
+        working-directory: swim
+        run: |
+          npm ci
+          npm test
 
   deploy:
     needs: test
@@ -39,6 +46,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Swim Elite Pro
+        working-directory: swim
+        run: |
+          npm ci
+          npm run build
       - name: Stamp version
         run: |
           mkdir _site
@@ -46,6 +61,8 @@ jobs:
           VERSION="1.0.${{ github.run_number }} (${GITHUB_SHA::7})"
           printf '{ "version": "%s" }\n' "$VERSION" > _site/version.json
           sed -i "s/__BUILD_ID__/${{ github.run_number }}-${GITHUB_SHA::7}/" _site/sw.js
+          mkdir -p _site/swim
+          cp -R swim/dist/. _site/swim/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
         with:
