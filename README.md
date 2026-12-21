@@ -1,5 +1,7 @@
 # MINDSTRONG
 
+> This repository also contains **Swim Elite Pro**, a personal swimming-performance app (React), in [`swim/`](swim/README.md). Live: https://karbowskinikodem12-lgtm.github.io/Myslenie/swim/
+
 A native iOS (Swift + SwiftUI) mental-training and relaxation app. Put in your **AirPods Pro 3**, press **START**, and a live-generated soundscape gently adapts to *sustained* changes in your real heart rate, relative to **your own** calibrated baseline.
 
 ![Adaptive engine test render](Docs/adaptive-demo.png)

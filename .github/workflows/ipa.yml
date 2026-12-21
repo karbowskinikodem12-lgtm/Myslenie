@@ -16,6 +16,7 @@ on:
     paths-ignore:
       - 'web/**'
       - 'web-tests/**'
+      - 'swim/**'
       - '.github/workflows/pages.yml'
       - '*.md'
   workflow_dispatch:
