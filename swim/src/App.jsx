@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { StoreProvider, useStore } from './data/store.jsx';
 import { UIProvider, useUI } from './app/UIContext.jsx';
+import { useReminderRunner } from './app/notifications.js';
 import { useTheme } from './app/theme.js';
 import { navigate, useRoute } from './router.jsx';
 import { Icon } from './components/Icon.jsx';
@@ -35,6 +36,7 @@ import { MorePage } from './features/MorePage.jsx';
 import { RescheduleSheet } from './features/training/RescheduleEditor.jsx';
 import { SchedulesPage } from './features/schedule/SchedulesPage.jsx';
 import { ScheduleEditor } from './features/schedule/ScheduleEditor.jsx';
+import { RemindersPage } from './features/reminders/RemindersPage.jsx';
 import { WeekPage } from './features/stats/WeekPage.jsx';
 import { SeasonPage } from './features/stats/SeasonPage.jsx';
 import { RecordsPage } from './features/results/RecordsPage.jsx';
@@ -80,7 +82,7 @@ const NAV = [
     { href: '#/statystyki', id: 'statystyki', label: 'Statystyki', icon: 'ChartColumn', color: 'var(--indigo)' },
     { href: '#/kariera', id: 'kariera', label: 'Historia kariery', icon: 'Flag', color: 'var(--orange)' },
   ] },
-  { group: 'Konto', items: [{ href: '#/ustawienia', id: 'ustawienia', label: 'Ustawienia', icon: 'Settings', color: 'var(--gray)' }] },
+  { group: 'Konto', items: [{ href: '#/przypomnienia', id: 'przypomnienia', label: 'Przypomnienia', icon: 'Bell', color: 'var(--red)' }, { href: '#/ustawienia', id: 'ustawienia', label: 'Ustawienia', icon: 'Settings', color: 'var(--gray)' }] },
 ];
 
 const TABS = [
@@ -88,7 +90,7 @@ const TABS = [
   { href: '#/kalendarz', ids: ['kalendarz'], label: 'Kalendarz', icon: 'Calendar' },
   { href: '#/treningi', ids: ['treningi', 'grafiki', 'frekwencja'], label: 'Treningi', icon: 'Waves' },
   { href: '#/zawody', ids: ['zawody', 'wyniki', 'rekordy'], label: 'Zawody', icon: 'Medal' },
-  { href: '#/wiecej', ids: ['wiecej', 'cele', 'statystyki', 'tydzien', 'sezon', 'samopoczucie', 'kariera', 'profil', 'ustawienia'], label: 'Więcej', icon: 'Ellipsis' },
+  { href: '#/wiecej', ids: ['wiecej', 'cele', 'statystyki', 'tydzien', 'sezon', 'samopoczucie', 'kariera', 'profil', 'przypomnienia', 'ustawienia'], label: 'Więcej', icon: 'Ellipsis' },
 ];
 
 function Screen({ route }) {
@@ -116,6 +118,8 @@ function Screen({ route }) {
       return <SeasonPage id={b} />;
     case 'samopoczucie':
       return <WellnessPage />;
+    case 'przypomnienia':
+      return <RemindersPage />;
     case 'cele':
       return <GoalsPage />;
     case 'statystyki':
@@ -146,6 +150,7 @@ function Shell() {
   const route = useRoute();
   useTheme(state.settings.theme);
   const top = route.segments[0] ?? '';
+  useReminderRunner(state, ready && !loadError && !state.meta.demo);
 
   useEffect(() => {
     if (ready && !state.settings.onboarded && !state.profile.firstName && !state.trainings.length) ui.openEditor('profile', { welcome: true });

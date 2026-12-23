@@ -27,6 +27,7 @@ export function MorePage() {
         </List>
         <List header="Aplikacja" style={{ '--i': 2 }}>
           <Row href="#/profil" icon="CircleUser" iconColor="var(--blue)" title="Profil i sezony" />
+          <Row href="#/przypomnienia" icon="Bell" iconColor="var(--red)" title="Przypomnienia" />
           <Row href="#/ustawienia" icon="Settings" iconColor="var(--gray)" title="Ustawienia, motyw i kopie" />
         </List>
       </div>

@@ -225,9 +225,12 @@ const scenarios = {
   async 'every screen opens, no overflow, no errors'({ p, go, ok }) {
     await p.setViewportSize({ width: 320, height: 700 });
     const bad = [];
-    const routes = ['/', '/kalendarz', '/kalendarz?view=week', '/kalendarz?view=day', '/treningi', '/treningi?tab=dziennik', '/treningi/t1', '/grafiki', '/zawody', '/wyniki', '/wyniki/200fly?pool=50', '/rekordy', '/cele', '/statystyki', '/statystyki?okres=week', '/statystyki?okres=month', '/statystyki?okres=all', '/tydzien', '/sezon', '/samopoczucie', '/kariera', '/profil', '/ustawienia', '/frekwencja', '/wiecej', '/nie-ma'];
+    const routes = ['/', '/kalendarz', '/kalendarz?view=week', '/kalendarz?view=day', '/treningi', '/treningi?tab=dziennik', '/treningi/t1', '/grafiki', '/przypomnienia', '/zawody', '/wyniki', '/wyniki/200fly?pool=50', '/rekordy', '/cele', '/statystyki', '/statystyki?okres=week', '/statystyki?okres=month', '/statystyki?okres=all', '/tydzien', '/sezon', '/samopoczucie', '/kariera', '/profil', '/ustawienia', '/frekwencja', '/wiecej', '/nie-ma'];
     for (const r of routes) {
       await go(r, 250);
+      // Lists clip what sticks out, so controls are measured separately.
+      const cut = await p.evaluate((w) => [...document.querySelectorAll('.list .switch, .list .select, .list .input')].filter((e) => e.getBoundingClientRect().right > w - 8).length, p.viewportSize().width);
+      if (cut) throw new Error(`${r}: ${cut} controls cut off`);
       // Against the device width: on phones innerWidth grows together with overflowing content.
       const x = await p.evaluate((w) => [document.documentElement.scrollWidth - w, document.body.innerText.length], p.viewportSize().width);
       if (x[0] > 0 || x[1] < 60) bad.push(`${r} ${x}`);

@@ -12,6 +12,7 @@ Na iPhonie otwórz w Safari, potem *Udostępnij › Do ekranu początkowego*. Dz
 | **Pulpit** | Profil i wiek, sezon, główny cel z postępem, najbliższe zawody z odliczaniem, najbliższy trening, pierścienie tygodnia (km, treningi, frekwencja), statystyki sezonu (wykonane, opuszczone, frekwencja, dystans, czas, kalorie), rekord i ostatni wynik na głównej konkurencji, wykres km. Przypomina o minionych treningach bez statusu. |
 | **Treningi** | Plan tygodnia (nawigacja po tygodniach, kopiowanie planu na kolejny tydzień, dni odpoczynku), nadchodzące oraz dziennik z sumami miesięcy i filtrami: rodzaj, styl lub kategoria, status, zakres dat, wyszukiwanie. Powtarzanie w wybrane dni tygodnia, zmiana terminu, edycja i usuwanie jednego treningu albo reszty cyklu, cofnięcie usunięcia. |
 | **Stałe grafiki** | Tygodniowy rozkład zajęć: dni, godziny, rodzaj, czas, basen i dystans, daty obowiązywania, przerwy (ferie). Treningi powstają same na 12 tygodni do przodu. Zmiana grafiku omija treningi wykonane, zmienione ręcznie i pojedynczo usunięte. Można mieć kilka grafików, wstrzymać je i wznowić. |
+| **Przypomnienia** | Powiadomienia przed treningiem i startem, plan na jutro, uzupełnienie dziennika, zawody, terminy celów, samopoczucie. Aplikacja nie ma serwera, więc powiadomienia przychodzą, gdy jest otwarta lub działa w tle; na iPhonie wymagają dodania do ekranu początkowego. Przy zamkniętej aplikacji przypomina kalendarz telefonu: eksport planu do pliku .ics z alertami. |
 | **Trening w wodzie** | Data, godzina, basen, 25/50 m, dystans planowany i wykonany, główne style, jednostka treningowa (rozgrzewka, część główna, technika, sprint, schłodzenie) z seriami: rundy × powtórzenia × metry, styl, start co, przerwa, uwagi. |
 | **Na sucho** | Siła, stabilizacja, mobilność, koordynacja, ogólnorozwojowy; ćwiczenia z seriami, powtórzeniami, obciążeniem, czasem i notatkami. |
 | **Regeneracja** | Fizjoterapia, masaż, rozciąganie, mobilność, regeneracja, wizyty kontrolne. |
@@ -50,5 +51,6 @@ npm run dev        # http://localhost:5173
 npm test           # testy jednostkowe (czasy, daty, frekwencja, rekordy, cele, reducer)
 npm run build      # wersja produkcyjna w dist/
 npx vite preview --port 4173 &  npm run e2e   # główne scenariusze w przeglądarce
+npm run e2e:reminders   # powiadomienia i plik kalendarza
 npm run e2e:data   # trwałość danych, zależności między modułami, wszystkie ekrany
 ```
