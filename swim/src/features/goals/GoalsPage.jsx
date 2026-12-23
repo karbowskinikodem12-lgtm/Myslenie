@@ -131,7 +131,7 @@ export function MainGoalCard({ goal, style }) {
           </div>
           {p.target && <div className="t-footnote" style={{ marginTop: 2 }}>{deadlineLabel(goal)}</div>}
         </div>
-        <Donut value={p.pct} size={86} stroke={9} color="#fff" track="rgba(255,255,255,.25)">
+        <Donut value={p.pct} size={88} stroke={7} tip="#0e9f6e" color="#fff" track="rgba(255,255,255,.25)">
           <b className="rounded" style={{ fontSize: 20 }}>{Math.round(p.pct * 100)}%</b>
         </Donut>
       </div>

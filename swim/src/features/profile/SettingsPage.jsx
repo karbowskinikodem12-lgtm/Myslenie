@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
@@ -76,7 +76,7 @@ export function SettingsPage() {
           <div className="frow">
             <label>Kilometry tygodniowo</label>
             <div className="fcontrol">
-              <input className="input" inputMode="decimal" value={s.weeklyDistanceTarget ? s.weeklyDistanceTarget / 1000 : ''} placeholder="0" onChange={(e) => updateSettings({ weeklyDistanceTarget: Math.max(0, Math.round((Number(e.target.value.replace(',', '.')) || 0) * 1000)) })} />
+              <WeeklyKmInput meters={s.weeklyDistanceTarget} onChange={(m) => updateSettings({ weeklyDistanceTarget: m })} />
               <span className="unit-suffix">km</span>
             </div>
           </div>
@@ -133,5 +133,25 @@ export function SettingsPage() {
         </div>
       </div>
     </Page>
+  );
+}
+
+/** Keeps the raw text while typing, so a trailing decimal comma ("32,") is not lost. */
+function WeeklyKmInput({ meters, onChange }) {
+  const [draft, setDraft] = useState(null);
+  const shown = draft ?? (meters ? String(meters / 1000).replace('.', ',') : '');
+  return (
+    <input
+      className="input"
+      inputMode="decimal"
+      placeholder="0"
+      aria-label="Kilometry tygodniowo"
+      value={shown}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(Math.max(0, Math.round((Number(e.target.value.replace(',', '.')) || 0) * 1000)));
+      }}
+      onBlur={() => setDraft(null)}
+    />
   );
 }

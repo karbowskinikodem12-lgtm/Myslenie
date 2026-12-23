@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { validate } from '../lib/validation.js';
+import { formatSwimTime, maskSwimTime, parseSwimTime } from '../lib/time.js';
 import { Icon } from './Icon.jsx';
 
 /** Form state + validation. Errors appear after the first save attempt or after a field is left. */
@@ -82,6 +83,36 @@ export function TextField({ label, error, placeholder, type = 'text', inputMode,
       <input id={id} className="input" type={type} inputMode={inputMode} placeholder={placeholder} autoFocus={autoFocus} {...bind} />
       {suffix && <span className="unit-suffix">{suffix}</span>}
     </FRow>
+  );
+}
+
+/**
+ * Swim time input. On the numeric keypad only digits are typed and ":" and "." appear by
+ * themselves. Typing or pasting a separator (hardware keyboard) switches to free text.
+ */
+export function SwimTimeField({ value, onChange, onBlur, hint = true, ...rest }) {
+  const freeText = useRef(false);
+  const handle = (e) => {
+    const next = e.target.value;
+    const { data, inputType } = e.nativeEvent;
+    if (!next) freeText.current = false;
+    else {
+      const inserted = data ?? (inputType?.startsWith('delete') ? '' : next);
+      if (/[:.,]/.test(inserted)) freeText.current = true;
+    }
+    onChange(freeText.current ? next : maskSwimTime(next));
+  };
+  const leave = (e) => {
+    const ms = parseSwimTime(value);
+    if (ms != null) onChange(formatSwimTime(ms));
+    freeText.current = false;
+    onBlur?.(e);
+  };
+  return (
+    <>
+      <TextField {...rest} inputMode="numeric" autoComplete="off" value={value} onChange={handle} onBlur={leave} />
+      {hint && <div className="field-hint">Wpisz same cyfry, np. 20534 → 2:05.34</div>}
+    </>
   );
 }
 

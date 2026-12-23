@@ -26,11 +26,17 @@ export function UIProvider({ editors, children }) {
   }, []);
   const closeEditor = useCallback((key) => setStack((s) => s.filter((x) => x.key !== key)), []);
 
+  // Closing is animated, so by the time it finishes another sheet may be open (menu › "Usuń" ›
+  // confirmation). Only the sheet that asked to close is removed.
+  const closeSheet = useCallback((id) => setSheet((s) => (s?.id === id ? null : s)), []);
+
   const confirm = useCallback(
     ({ title, message, confirmLabel = 'Usuń', destructive = true }) =>
       new Promise((resolve) => {
         let done = false;
+        const id = ++seq.current;
         setSheet({
+          id,
           title,
           message,
           actions: [
@@ -44,17 +50,18 @@ export function UIProvider({ editors, children }) {
             },
           ],
           onClose: () => {
-            setSheet(null);
+            closeSheet(id);
             if (!done) resolve(false);
           },
         });
       }),
-    [],
+    [closeSheet],
   );
 
   const actions = useCallback(({ title, message, actions: list }) => {
-    setSheet({ title, message, actions: list, onClose: () => setSheet(null) });
-  }, []);
+    const id = ++seq.current;
+    setSheet({ id, title, message, actions: list, onClose: () => closeSheet(id) });
+  }, [closeSheet]);
 
   const value = useMemo(() => ({ toast, openEditor, confirm, actions }), [toast, openEditor, confirm, actions]);
 
@@ -66,7 +73,7 @@ export function UIProvider({ editors, children }) {
         if (!Editor) return null;
         return <Editor key={key} {...props} onClose={() => closeEditor(key)} />;
       })}
-      {sheet && <ActionSheet {...sheet} />}
+      {sheet && <ActionSheet key={sheet.id} {...sheet} />}
       <div className="toast-host" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.error ? 'err' : ''}`}>

@@ -254,52 +254,52 @@ export function LineChart({ points, height = 200, color = 'var(--blue)', format 
   );
 }
 
-/** Apple-Fitness-style concentric rings. rings: [{ value 0..1+, color, track }] outer -> inner. */
-export function Rings({ rings, size = 132, stroke = 15 }) {
-  const gap = 3;
+/** Gradient arc with a light track and a small white marker on its tip. */
+function Arc({ cx, r, stroke, value, color, colorTo, track, gradientId }) {
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, value || 0));
   return (
-    <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: 'none' }} aria-hidden="true">
-      {rings.map((r, i) => {
-        const radius = size / 2 - stroke / 2 - i * (stroke + gap);
-        if (radius <= 0) return null;
-        const c = 2 * Math.PI * radius;
-        const v = Math.max(0, r.value || 0);
-        const shown = Math.min(v, 1);
-        return (
-          <g key={i} transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.track} strokeWidth={stroke} />
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={r.color}
-              strokeWidth={stroke}
-              strokeLinecap="round"
-              strokeDasharray={c}
-              strokeDashoffset={c * (1 - shown) + (shown === 0 ? 0 : 0.0001)}
-              style={{ opacity: v === 0 ? 0 : 1 }}
-            />
-            {v > 1 && <circle cx={size / 2 + radius} cy={size / 2} r={stroke / 2} fill={r.color} style={{ filter: 'brightness(0.85)' }} />}
-          </g>
-        );
-      })}
-    </svg>
+    <g>
+      <defs>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={cx + r} y1={cx - r} x2={cx - r} y2={cx + r}>
+          <stop offset="0%" style={{ stopColor: color }} />
+          <stop offset="100%" style={{ stopColor: colorTo || color }} />
+        </linearGradient>
+      </defs>
+      <circle cx={cx} cy={cx} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      {v > 0 && <circle className="arc" cx={cx} cy={cx} r={r} fill="none" stroke={`url(#${gradientId})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ '--len': c }} />}
+      {/* Tip marker; at zero it sits at the start in the ring's colour, so the ring never looks broken. */}
+      <circle cx={cx + r} cy={cx} r={stroke * (v > 0 ? 0.2 : 0.32)} transform={`rotate(${v * 360} ${cx} ${cx})`} style={{ fill: v > 0 ? 'var(--arc-tip, #fff)' : color }} />
+    </g>
   );
 }
 
-/** Single donut with centred label. */
-export function Donut({ value, size = 96, stroke = 10, color = 'var(--green)', track = 'var(--fill)', children }) {
-  const radius = size / 2 - stroke / 2;
-  const c = 2 * Math.PI * radius;
-  const v = Math.max(0, Math.min(1, value || 0));
+const useSvgId = () => `r${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+
+/** Concentric progress rings. rings: [{ value 0..1+, color, colorTo, track }] outer -> inner. */
+export function Rings({ rings, size = 132, stroke = 10, gap = 6, children }) {
+  const id = useSvgId();
   return (
-    <div style={{ position: 'relative', width: size, height: size, flex: 'none' }}>
-      <svg className="ring-svg" width={size} height={size} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ opacity: v ? 1 : 0 }} />
+    <div className="ring-box" style={{ width: size, height: size }}>
+      <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        {rings.map((r, i) => (
+          <Arc key={i} cx={size / 2} r={size / 2 - stroke / 2 - i * (stroke + gap)} stroke={stroke} gradientId={`${id}${i}`} {...r} />
+        ))}
       </svg>
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>{children}</div>
+      <div className="ring-center">{children}</div>
+    </div>
+  );
+}
+
+/** Single ring with centred label. */
+export function Donut({ value, size = 96, stroke = 10, color = 'var(--green)', colorTo, track = 'var(--fill)', tip, children }) {
+  const id = useSvgId();
+  return (
+    <div className="ring-box" style={{ width: size, height: size, '--arc-tip': tip }}>
+      <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <Arc cx={size / 2} r={size / 2 - stroke / 2} stroke={stroke} value={value} color={color} colorTo={colorTo} track={track} gradientId={id} />
+      </svg>
+      <div className="ring-center">{children}</div>
     </div>
   );
 }

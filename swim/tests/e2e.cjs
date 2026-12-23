@@ -134,6 +134,41 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
   const csv = require('fs').readFileSync(await dl2.path(), 'utf8');
   assert(csv.split('\r\n').length === 5 && csv.includes('Opuszczony;Choroba'), 'CSV export rows');
 
+  // Digit-only time entry (phone keypad has no ":" key)
+  await p.goto(B + '#/zawody/' + st.competitions[0].id);
+  await p.getByRole('button', { name: 'Start', exact: true }).click();
+  await p.waitForTimeout(300);
+  const time = p.getByLabel('Czas', { exact: true });
+  await time.pressSequentially('20534');
+  assert((await time.inputValue()) === '2:05.34', 'digits 20534 become 2:05.34');
+  await time.press('Backspace');
+  assert((await time.inputValue()) === '20.53', 'backspace removes one digit');
+  await time.fill('');
+  await time.pressSequentially('1:02,5');
+  await time.blur();
+  assert((await time.inputValue()) === '1:02.50', 'typed separators still work');
+  await p.getByRole('button', { name: 'Anuluj' }).click();
+  await p.waitForTimeout(400);
+
+  // Delete trainings: from the "…" menu, then with the button on the card
+  const [t1, t2] = st.trainings.filter((t) => t.title === 'Siła').slice(-2);
+  const count = () => p.evaluate(() => JSON.parse(localStorage.getItem('swimelite:v1')).trainings.length);
+  await p.goto(B + '#/treningi/' + t1.id);
+  await p.waitForTimeout(400);
+  await p.locator('.page-head').getByRole('button', { name: 'Więcej' }).click();
+  await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+  await p.waitForTimeout(600);
+  await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+  await p.waitForTimeout(500);
+  assert((await count()) === 3, 'training deleted from the menu');
+  await p.goto(B + '#/treningi/' + t2.id);
+  await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'Usuń trening' }).click();
+  await p.waitForTimeout(300);
+  await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+  await p.waitForTimeout(500);
+  assert((await count()) === 2, 'training deleted with the card button');
+
   // Delete competition cascades results
   const compId = st.competitions[0].id;
   await p.goto(B + '#/zawody/' + compId);

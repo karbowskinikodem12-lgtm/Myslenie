@@ -15,6 +15,20 @@ export function parseSwimTime(input) {
   return ms > 0 ? ms : null;
 }
 
+/**
+ * Phone keypads have no ":" key, so digits alone are enough: they fill in from the right
+ * like on a stopwatch. "20534" -> "2:05.34", "5812" -> "58.12".
+ */
+export function maskSwimTime(input) {
+  const d = String(input ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 8);
+  if (d.length <= 2) return d;
+  const cs = d.slice(-2);
+  const s = d.slice(-4, -2);
+  const m = d.slice(-6, -4);
+  const h = d.slice(0, -6);
+  return `${h ? `${h}:` : ''}${m ? `${m}:` : ''}${s}.${cs}`;
+}
+
 /** 125340 -> "2:05.34"; 58120 -> "58.12". */
 export function formatSwimTime(ms) {
   if (ms == null || !Number.isFinite(ms)) return '—';

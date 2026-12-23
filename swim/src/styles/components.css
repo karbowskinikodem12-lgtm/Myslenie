@@ -494,6 +494,7 @@ a.lrow:active {
   position: relative;
 }
 .frow + .frow::before,
+.field-hint + .frow::before,
 .frow + .frow-block::before,
 .frow-block + .frow::before,
 .frow-block + .frow-block::before {
@@ -594,6 +595,13 @@ a.lrow:active {
   line-height: 1.4;
   color: var(--label);
   padding: 0;
+}
+.field-hint {
+  font-size: 13px;
+  color: var(--label-2);
+  text-align: right;
+  margin-top: -4px;
+  padding: 0 16px 10px;
 }
 .field-error {
   color: var(--red);
@@ -1030,8 +1038,23 @@ a.lrow:active {
   align-items: center;
   gap: 18px;
 }
-.ring-svg circle {
-  transition: stroke-dashoffset 1.2s var(--ease-out);
+.ring-box {
+  position: relative;
+  flex: none;
+}
+.ring-svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+.ring-svg .arc {
+  transition: stroke-dashoffset 1s var(--ease-out);
+}
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
 }
 .ring-legend {
   display: flex;
@@ -1040,6 +1063,9 @@ a.lrow:active {
   min-width: 0;
 }
 .ring-legend .k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--label-2);

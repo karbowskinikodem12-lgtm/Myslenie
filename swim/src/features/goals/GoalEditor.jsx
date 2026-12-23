@@ -1,7 +1,7 @@
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Sheet } from '../../components/Sheet.jsx';
-import { DateField, FBlock, FGroup, FRow, NumberField, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
+import { DateField, FBlock, FGroup, FRow, NumberField, SelectField, SwimTimeField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Chip, Segmented, Button } from '../../components/ui.jsx';
 import { eventName, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES } from '../../data/constants.js';
 import { allEvents, currentSeason } from '../../data/schema.js';
@@ -139,8 +139,8 @@ export function GoalEditor({ item, defaults = {}, onClose }) {
             <FRow label="Basen">
               <Segmented value={Number(v.pool)} onChange={(x) => f.set('pool', x)} options={[{ value: 25, label: '25 m' }, { value: 50, label: '50 m' }]} style={{ width: 150 }} />
             </FRow>
-            <TextField label="Czas docelowy" placeholder="2:05.00" inputMode="decimal" error={f.errors.target} {...f.bind('target')} />
-            <TextField label="Czas wyjściowy" placeholder={pb ? formatSwimTime(pb.timeMs) : 'np. 2:09.50'} inputMode="decimal" error={f.errors.baseline} {...f.bind('baseline')} />
+            <SwimTimeField label="Czas docelowy" placeholder="2:05.00" error={f.errors.target} {...f.bind('target')} />
+            <SwimTimeField hint={false} label="Czas wyjściowy" placeholder={pb ? formatSwimTime(pb.timeMs) : 'np. 2:09.50'} error={f.errors.baseline} {...f.bind('baseline')} />
           </>
         )}
         {v.metric === 'attendance' && (

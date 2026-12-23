@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Sheet } from '../../components/Sheet.jsx';
-import { DateField, FGroup, FRow, NumberField, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
+import { DateField, FGroup, FRow, NumberField, SelectField, SwimTimeField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Segmented, Button, Notice } from '../../components/ui.jsx';
 import { eventName, ROUNDS } from '../../data/constants.js';
 import { allEvents } from '../../data/schema.js';
@@ -115,7 +115,7 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
       {comp && comp.endDate && <div className="fgroup-note">Zawody trwają {formatDate(comp.startDate, 'short')} – {formatDate(comp.endDate, 'short')}.</div>}
 
       <FGroup title="Wynik" note={v.competitionId ? 'Czas możesz dopisać po starcie – na razie zapisz sam start z godziną.' : undefined}>
-        <TextField label="Czas" placeholder="2:05.34" inputMode="decimal" error={f.errors.time} {...f.bind('time')} />
+        <SwimTimeField label="Czas" placeholder="2:05.34" error={f.errors.time} {...f.bind('time')} />
         <NumberField label="Miejsce" placeholder="—" error={f.errors.place} {...f.bind('place')} />
         <TextField label="Reakcja" placeholder="np. 0.68" inputMode="decimal" {...f.bind('reaction')} />
         <SwitchField label="Dyskwalifikacja (DSQ)" checked={v.dq} onChange={(x) => f.set('dq', x)} />

@@ -41,7 +41,7 @@ export function AttendancePage() {
 
         <Card className="pad-lg" style={{ '--i': 1 }}>
           <div className="att-hero">
-            <Donut value={a.rate ?? 0} size={150} stroke={16} color={a.rate == null ? 'var(--fill)' : a.rate >= 0.9 ? 'var(--green)' : a.rate >= 0.75 ? 'var(--orange)' : 'var(--red)'}>
+            <Donut value={a.rate ?? 0} size={156} stroke={12} colorTo={a.rate == null ? undefined : a.rate >= 0.9 ? 'var(--mint)' : a.rate >= 0.75 ? 'var(--yellow)' : 'var(--pink)'} color={a.rate == null ? 'var(--fill)' : a.rate >= 0.9 ? 'var(--green)' : a.rate >= 0.75 ? 'var(--orange)' : 'var(--red)'}>
               <div>
                 <div className="metric lg">{a.rate == null ? '—' : `${Math.round(a.rate * 100)}`}<span className="unit">%</span></div>
                 <div className="t-caption muted">frekwencja</div>

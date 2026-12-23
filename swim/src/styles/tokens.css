@@ -66,12 +66,15 @@
   --cat-competition: #f2b400;
   --cat-rest: #00c7be;
 
-  --ring-1: #ff2d55;
-  --ring-2: #a4e400;
-  --ring-3: #00d4e6;
-  --ring-track-1: rgba(255, 45, 85, 0.16);
-  --ring-track-2: rgba(130, 200, 0, 0.18);
-  --ring-track-3: rgba(0, 200, 220, 0.16);
+  --ring-1: #0a84ff;
+  --ring-1b: #5e5ce6;
+  --ring-2: #00b8a9;
+  --ring-2b: #34c759;
+  --ring-3: #ff9500;
+  --ring-3b: #ff2d55;
+  --ring-track-1: color-mix(in srgb, var(--ring-1) 14%, transparent);
+  --ring-track-2: color-mix(in srgb, var(--ring-2) 14%, transparent);
+  --ring-track-3: color-mix(in srgb, var(--ring-3) 14%, transparent);
 
   --hero-a: #0a84ff;
   --hero-b: #5e5ce6;
@@ -121,12 +124,15 @@
   --cat-competition: #ffd60a;
   --cat-rest: #63e6e2;
 
-  --ring-1: #fa114f;
-  --ring-2: #a6ff00;
-  --ring-3: #00f0ff;
-  --ring-track-1: rgba(250, 17, 79, 0.24);
-  --ring-track-2: rgba(166, 255, 0, 0.2);
-  --ring-track-3: rgba(0, 240, 255, 0.2);
+  --ring-1: #40a9ff;
+  --ring-1b: #5e5ce6;
+  --ring-2: #40e0d0;
+  --ring-2b: #30d158;
+  --ring-3: #ffb340;
+  --ring-3b: #ff375f;
+  --ring-track-1: color-mix(in srgb, var(--ring-1) 20%, transparent);
+  --ring-track-2: color-mix(in srgb, var(--ring-2) 20%, transparent);
+  --ring-track-3: color-mix(in srgb, var(--ring-3) 20%, transparent);
 
   --hero-a: #0a84ff;
   --hero-b: #5e5ce6;

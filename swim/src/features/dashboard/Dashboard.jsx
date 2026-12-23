@@ -198,31 +198,35 @@ export function Dashboard() {
             <CardHead icon="Activity" color="var(--ring-1)" title="Ten tydzień" />
             <div className="rings-wrap">
               <Rings
-                size={128}
-                stroke={14}
+                size={136}
+                stroke={11}
                 rings={[
-                  { value: distTarget ? d.weekT.distance / distTarget : 0, color: 'var(--ring-1)', track: 'var(--ring-track-1)' },
-                  { value: sessTarget ? d.weekT.sessions / sessTarget : 0, color: 'var(--ring-2)', track: 'var(--ring-track-2)' },
-                  { value: d.weekAtt.rate ?? 0, color: 'var(--ring-3)', track: 'var(--ring-track-3)' },
+                  { value: distTarget ? d.weekT.distance / distTarget : 0, color: 'var(--ring-1)', colorTo: 'var(--ring-1b)', track: 'var(--ring-track-1)' },
+                  { value: sessTarget ? d.weekT.sessions / sessTarget : 0, color: 'var(--ring-2)', colorTo: 'var(--ring-2b)', track: 'var(--ring-track-2)' },
+                  { value: d.weekAtt.rate ?? 0, color: 'var(--ring-3)', colorTo: 'var(--ring-3b)', track: 'var(--ring-track-3)' },
                 ]}
-              />
+              >
+                <span style={{ color: 'var(--ring-1)' }}>
+                  <Icon name="Waves" size={20} stroke={2.4} />
+                </span>
+              </Rings>
               <div className="ring-legend">
                 <div>
-                  <div className="k" style={{ color: 'var(--ring-1)' }}>Dystans</div>
+                  <div className="k"><i className="dot" style={{ '--c': 'var(--ring-1)' }} />Dystans</div>
                   <div className="v">
                     {formatNumber(d.weekT.distance / 1000, 1)}
                     <small>/{formatNumber(distTarget / 1000, 0)} km</small>
                   </div>
                 </div>
                 <div>
-                  <div className="k" style={{ color: 'var(--ring-2)' }}>Treningi</div>
+                  <div className="k"><i className="dot" style={{ '--c': 'var(--ring-2)' }} />Treningi</div>
                   <div className="v">
                     {d.weekT.sessions}
                     <small>/{sessTarget || d.weekPlanned}</small>
                   </div>
                 </div>
                 <div>
-                  <div className="k" style={{ color: 'var(--ring-3)' }}>Frekwencja</div>
+                  <div className="k"><i className="dot" style={{ '--c': 'var(--ring-3)' }} />Frekwencja</div>
                   <div className="v">
                     {d.weekAtt.rate == null ? '—' : Math.round(d.weekAtt.rate * 100)}
                     <small>{d.weekAtt.rate == null ? '' : '%'}</small>

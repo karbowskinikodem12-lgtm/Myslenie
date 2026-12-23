@@ -31,6 +31,13 @@ export function TrainingDetail({ id }) {
   const replacement = state.trainings.find((x) => x.postponedFrom === t.id);
   const original = t.postponedFrom ? state.trainings.find((x) => x.id === t.postponedFrom) : null;
 
+  const onDelete = async () => {
+    if (!(await ui.confirm({ title: 'Usunąć trening?', message: 'Tej operacji nie można cofnąć.' }))) return;
+    remove('trainings', t.id);
+    ui.toast('Usunięto trening');
+    navigate('/treningi');
+  };
+
   const more = () =>
     ui.actions({
       title: trainingTitle(t),
@@ -48,13 +55,7 @@ export function TrainingDetail({ id }) {
         {
           label: 'Usuń',
           destructive: true,
-          onClick: async () => {
-            if (await ui.confirm({ title: 'Usunąć trening?', message: 'Tej operacji nie można cofnąć.' })) {
-              remove('trainings', t.id);
-              ui.toast('Usunięto trening');
-              navigate('/treningi');
-            }
-          },
+          onClick: onDelete,
         },
       ],
     });
@@ -159,6 +160,9 @@ export function TrainingDetail({ id }) {
             <Row icon="Flag" iconColor="var(--indigo)" title="W historii kariery" subtitle={t.milestoneTitle || trainingTitle(t)} href="#/kariera" />
           </List>
         )}
+        <Button variant="danger tinted" className="block" icon="Trash2" onClick={onDelete}>
+          Usuń trening
+        </Button>
       </div>
     </Page>
   );
