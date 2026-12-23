@@ -115,6 +115,8 @@ export function htmlToLines(html) {
 /** Lines -> { results: [{ distance, stroke, pool, timeMs, date, city, meet }], laps, relays, unclear }. */
 export function readResults(lines, now = today()) {
   const found = { results: [], laps: 0, relays: 0, unclear: 0 };
+  // The printed PDF puts seasons side by side; copied as text, times lose their events.
+  if (lines.some((l) => /(sezon|season|saison) 20\d\d (sezon|season|saison) 20\d\d/.test(plain(l.cells.map((c) => c.text).join(' '))))) return { ...found, pdf: true };
   let event = null; // heading that applies to the rows below
   let pool = null; // 25, 50, null = not given, 'mixed' = both side by side
   let menu = new Set(); // different events in a row without a time: a list to choose from, not a heading

@@ -56,6 +56,10 @@ describe('copied pages', () => {
     const f = read('200m Butterfly\nLong Course\tShort Course\n2:05.10\t650\t1 Mar 2024\tLublin\t2:01.30\t701\t30 Nov 2023\tŁódź\n2:06.10\t650\t1 Mar 2023\tLublin');
     expect([f.results.length, f.unclear]).toEqual([0, 3]);
   });
+  it('the printed PDF is refused instead of being half read', () => {
+    const f = read('Długi basen (50m) Czasy Sezon 2026 Sezon 2025\ndowolny 50m 28.00 1 Lip 2026 Lublin\n1:02.00 2 Cze 2026 Gdynia');
+    expect([f.pdf, f.results]).toEqual([true, []]);
+  });
   it('other text gives nothing', () => {
     expect(read('Ala ma kota\n14 Mar 2024\n12:30\n100m Freestyle').results).toEqual([]);
     expect(read('100m Freestyle\t50m\t55.00\t500\t14 Mar 2030\tX').unclear).toBe(1);

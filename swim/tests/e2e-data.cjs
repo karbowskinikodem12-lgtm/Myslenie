@@ -149,7 +149,7 @@ const scenarios = {
     const file = `${require('os').tmpdir()}/swim-e2e-${process.pid}.json`;
     fs.writeFileSync(file, JSON.stringify({ app: 'swim-elite-pro', ...base({ trainings: [done('nowy', -1)] }) }));
     await p.locator('input[type=file]').setInputFiles(file);
-    await p.locator('.action-sheet').getByRole('button', { name: 'Scal z obecnymi danymi' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Scal z obecnymi danymi', exact: true }).click();
     await p.waitForTimeout(700);
     fs.unlinkSync(file);
     ok((await get()).trainings.map((t) => t.id).sort().join() === 'nowy,stary', 'file merged with current data');
@@ -268,6 +268,16 @@ const scenarios = {
     await p.waitForTimeout(500);
     ok((await get()).results.some((r) => r.timeMs === 119000 && r.eventId === '200fly' && r.pool === 50), 'missing event and pool chosen by hand');
     ok((await p.title()) !== 'hacked', 'code in the pasted page does not run');
+  },
+  seed_resultsFile: base({ schemaVersion: 3, profile: { firstName: 'Ola', birthDate: '2010-05-05' } }),
+  async 'restore of a results-only file asks first and keeps the profile'({ p, go, get, ok }) {
+    await go('/ustawienia');
+    const file = { app: 'swim-elite-pro', schemaVersion: 3, trainings: [], results: [{ id: 'res_x', eventId: '100breast', pool: 25, date: '2026-01-02', timeMs: 75000 }] };
+    await p.locator('input[type=file]').setInputFiles({ name: 'w.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await p.getByRole('button', { name: 'Scal z obecnymi danymi', exact: true }).click();
+    await p.waitForTimeout(600);
+    const s = await get();
+    ok(s.results.length === 1 && s.profile.firstName === 'Ola' && s.profile.birthDate === '2010-05-05' && s.seasons.length === 1, 'result added, profile and season unchanged');
   },
   seed_screens: base({ trainings: Array.from({ length: 90 }, (_, i) => done('t' + i, -i * 2, 3000 + i * 10, { title: 'Bardzo długa nazwa jednostki treningowej z wieloma szczegółami' })), results: [{ id: 'r1', eventId: '200fly', pool: 50, date: iso(-100), timeMs: 130000, competitionId: '' }, { id: 'r2', eventId: '200fly', pool: 50, date: iso(-20), timeMs: 128500, competitionId: '' }] }),
   async 'every screen opens, no overflow, no errors'({ p, go, ok }) {

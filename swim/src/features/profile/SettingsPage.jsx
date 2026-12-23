@@ -58,7 +58,8 @@ export function SettingsPage() {
 
   /** Merge keeps everything that is here; replace swaps the whole contents. */
   const bringIn = async (data, source) => {
-    const isEmpty = !state.trainings.length && !state.results.length && !state.competitions.length && !state.goals.length;
+    // A filled-in profile or a schedule is data too: never replace it without asking.
+    const isEmpty = !state.profile.firstName && !state.profile.lastName && !state.schedules.length && !state.trainings.length && !state.results.length && !state.competitions.length && !state.goals.length;
     const how = isEmpty
       ? 'replace'
       : await ui.choose({

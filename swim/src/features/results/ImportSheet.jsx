@@ -27,7 +27,7 @@ export function ImportSheet({ onClose }) {
     if (!options.length) return;
     setOff(new Set());
     setMissing({ eventId: '', pool: null });
-    setFound(options.reduce((a, b) => (quality(b) > quality(a) ? b : a)));
+    setFound(options.find((o) => o.pdf) ?? options.reduce((a, b) => (quality(b) > quality(a) ? b : a)));
   };
   const fromClipboard = async () => {
     try {
@@ -111,7 +111,7 @@ export function ImportSheet({ onClose }) {
           </FGroup>
           {found && (
             <div style={{ marginTop: 14 }}>
-              <Notice icon="CircleAlert" color="var(--orange)" title="Nie znaleziono wyników" text={`Skopiuj tabelę razem z czasami i datami. Strona powinna być po angielsku, polsku lub niemiecku.${left ? ` Pominięto: ${left}.` : ''}`} />
+              <Notice icon="CircleAlert" color="var(--orange)" title={found.pdf ? 'To jest wydruk PDF' : 'Nie znaleziono wyników'} text={found.pdf ? 'W skopiowanym PDF kolumny się mieszają i czasy tracą konkurencje. Skopiuj tabelę bezpośrednio ze strony profilu, nie z PDF.' : `Skopiuj tabelę razem z czasami i datami. Strona powinna być po angielsku, polsku lub niemiecku.${left ? ` Pominięto: ${left}.` : ''}`} />
             </div>
           )}
         </>
