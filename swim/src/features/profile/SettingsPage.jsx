@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
@@ -7,8 +7,9 @@ import { Icon } from '../../components/Icon.jsx';
 import { download, exportJSON, parseBackup, resultsCSV, trainingsCSV } from '../../lib/exporter.js';
 import { today } from '../../lib/dates.js';
 import { formatNumber } from '../../lib/time.js';
-import { STORAGE_KEY } from '../../data/storage.js';
-import { createDemoState } from '../../data/demo.js';
+import { DEMO_KEY, STORAGE_KEY } from '../../data/storage.js';
+import { listBackups, loadBackup } from '../../data/backups.js';
+import { backupTitle } from '../../app/RecoveryScreen.jsx';
 
 const THEMES = [
   { id: 'light', label: 'Jasny' },
@@ -17,28 +18,87 @@ const THEMES = [
 ];
 
 export function SettingsPage() {
-  const { state, updateSettings, replaceAll, resetAll } = useStore();
+  const { state, updateSettings, replaceAll, mergeAll, resetAll, enterDemo, exitDemo } = useStore();
+  const demo = !!state.meta.demo;
+  const [copies, setCopies] = useState([]);
+  const [copiesError, setCopiesError] = useState('');
+  const refreshCopies = useCallback(() => listBackups().then(setCopies).catch((e) => setCopiesError(e.message)), []);
+  useEffect(() => {
+    refreshCopies();
+  }, [refreshCopies]);
   const ui = useUI();
   const fileRef = useRef(null);
   const s = state.settings;
   const bytes = (() => {
     try {
-      return (localStorage.getItem(STORAGE_KEY) || '').length * 2;
+      return (localStorage.getItem(demo ? DEMO_KEY : STORAGE_KEY) || '').length * 2;
     } catch {
       return 0;
     }
   })();
+
+  /** Runs an operation that replaces data. When the automatic copy fails, offers a file copy first. */
+  const guarded = async (operation, done) => {
+    try {
+      try {
+        await operation({});
+      } catch (err) {
+        if (!err.noCopy) throw err;
+        const choice = await ui.choose({ title: 'Kopia automatyczna się nie udała', message: 'Nic jeszcze nie zmieniono. Możesz najpierw pobrać kopię do pliku i wtedy kontynuować.', options: [{ value: 'file', label: 'Pobierz plik i kontynuuj' }] });
+        if (choice !== 'file') return;
+        exportJSON(state);
+        await operation({ skipCopy: true });
+      }
+      ui.toast(done);
+    } catch (err) {
+      ui.toast(err.message, { error: true });
+    }
+    refreshCopies();
+  };
+
+  /** Merge keeps everything that is here; replace swaps the whole contents. */
+  const bringIn = async (data, source) => {
+    const isEmpty = !state.trainings.length && !state.results.length && !state.competitions.length && !state.goals.length;
+    const how = isEmpty
+      ? 'replace'
+      : await ui.choose({
+          title: source,
+          message: `W kopii: treningi ${data.trainings?.length ?? 0}, wyniki ${data.results?.length ?? 0}, zawody ${data.competitions?.length ?? 0}. Obecne dane zostaną wcześniej skopiowane.`,
+          options: [
+            { value: 'merge', label: 'Scal z obecnymi danymi' },
+            { value: 'replace', label: 'Zastąp obecne dane', destructive: true },
+          ],
+        });
+    if (how === 'merge') await guarded((o) => mergeAll(data, o), 'Scalono dane');
+    if (how === 'replace') await guarded((o) => replaceAll(data, o), 'Przywrócono dane');
+  };
 
   const onImport = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const data = parseBackup(await file.text());
-      const ok = await ui.confirm({ title: 'Przywrócić kopię zapasową?', message: 'Obecne dane zostaną zastąpione danymi z pliku.', confirmLabel: 'Przywróć' });
-      if (!ok) return;
-      replaceAll(data);
-      ui.toast('Przywrócono dane');
+      await bringIn(parseBackup(await file.text()), 'Dane z pliku');
+    } catch (err) {
+      ui.toast(err.message, { error: true });
+    }
+  };
+
+  const onCopy = async (b) => {
+    const what = await ui.choose({
+      title: backupTitle(b),
+      message: `${b.label}. Treningi: ${b.counts.trainings}, wyniki: ${b.counts.results}, zawody: ${b.counts.competitions}.`,
+      options: [
+        { value: 'restore', label: 'Przywróć tę kopię' },
+        { value: 'file', label: 'Pobierz jako plik' },
+      ],
+    });
+    if (!what) return;
+    try {
+      const data = await loadBackup(b.id);
+      if (!data) throw new Error('Tej kopii już nie ma.');
+      if (what === 'file') exportJSON(data);
+      else await bringIn(data, 'Przywracanie kopii');
     } catch (err) {
       ui.toast(err.message, { error: true });
     }
@@ -49,6 +109,7 @@ export function SettingsPage() {
     ['Zawody', state.competitions.length],
     ['Wyniki i starty', state.results.length],
     ['Cele', state.goals.length],
+    ['Samopoczucie', state.wellness.length],
   ];
 
   return (
@@ -83,7 +144,7 @@ export function SettingsPage() {
           <div className="frow">
             <label>Treningi tygodniowo</label>
             <div className="fcontrol">
-              <input className="input" inputMode="numeric" value={s.weeklySessionsTarget || ''} placeholder="0" onChange={(e) => updateSettings({ weeklySessionsTarget: Math.max(0, Math.min(40, parseInt(e.target.value, 10) || 0)) })} />
+              <input className="input" inputMode="numeric" aria-label="Treningi tygodniowo" value={s.weeklySessionsTarget || ''} placeholder="0" onChange={(e) => updateSettings({ weeklySessionsTarget: Math.max(0, Math.min(40, parseInt(e.target.value, 10) || 0)) })} />
             </div>
           </div>
         </List>
@@ -94,33 +155,51 @@ export function SettingsPage() {
           <Row icon="FileSpreadsheet" iconColor="var(--pink)" title="Wyniki (CSV)" onClick={() => download(`swim-elite-wyniki-${today()}.csv`, resultsCSV(state), 'text/csv')} />
         </List>
 
-        <List header="Zarządzanie danymi" footer={`Dane są zapisywane lokalnie w tej przeglądarce (${formatNumber(bytes / 1024, 0)} KB). Aplikacja jest przygotowana do podłączenia konta i synchronizacji w chmurze.`} style={{ '--i': 3 }}>
+        <List header="Zarządzanie danymi" footer={`Dane są zapisywane lokalnie w tej przeglądarce (${formatNumber(bytes / 1024, 0)} KB). Nie synchronizują się między urządzeniami.`} style={{ '--i': 3 }}>
           {counts.map(([l, n]) => (
             <Row key={l} title={l} value={n} />
           ))}
-          <Row icon="Upload" iconColor="var(--indigo)" title="Przywróć z kopii (JSON)" onClick={() => fileRef.current?.click()} />
-          <Row
-            icon="Sparkles"
-            iconColor="var(--orange)"
-            title="Wczytaj dane przykładowe"
-            subtitle="Pokazowy sezon – zastępuje obecne dane"
-            onClick={async () => {
-              if (await ui.confirm({ title: 'Wczytać dane przykładowe?', message: 'Obecne dane zostaną zastąpione. Zrób wcześniej kopię, jeśli chcesz je zachować.', confirmLabel: 'Wczytaj' })) {
-                replaceAll(createDemoState(state.profile));
-                ui.toast('Wczytano dane przykładowe');
-              }
-            }}
-          />
-          <Row
-            className="danger"
-            title="Usuń wszystkie dane"
-            onClick={async () => {
-              if (await ui.confirm({ title: 'Usunąć wszystkie dane?', message: 'Treningi, zawody, wyniki, cele i profil zostaną trwale usunięte z tego urządzenia.', confirmLabel: 'Usuń wszystko' })) {
-                await resetAll();
-                ui.toast('Usunięto dane');
-              }
-            }}
-          />
+          {!demo && <Row icon="Upload" iconColor="var(--indigo)" title="Przywróć z pliku (JSON)" subtitle="Scal z obecnymi danymi albo je zastąp" onClick={() => fileRef.current?.click()} />}
+          {state.quarantine.length > 0 && <Row icon="CircleAlert" iconColor="var(--orange)" title={`Nieczytelne wpisy: ${state.quarantine.length}`} subtitle="Odłożone na bok, są w kopii JSON" chevron={false} />}
+          {!demo && (
+            <Row
+              className="danger"
+              title="Usuń wszystkie dane"
+              onClick={async () => {
+                if (await ui.confirm({ title: 'Usunąć wszystkie dane?', message: 'Treningi, zawody, wyniki, cele i profil znikną z aplikacji. Ostatnia kopia automatyczna zostanie na tym urządzeniu.', confirmLabel: 'Usuń wszystko' })) await guarded((o) => resetAll(o), 'Usunięto dane');
+              }}
+            />
+          )}
+        </List>
+
+        {!demo && (
+          <List header="Kopie automatyczne" footer="Jedna dziennie oraz przed każdym zastąpieniem danych, tylko w tej przeglądarce. Wyczyszczenie danych przeglądarki usuwa też kopie, dlatego co jakiś czas pobierz plik JSON i trzymaj go w innym miejscu." style={{ '--i': 4 }}>
+            {copies.length ? copies.map((b) => <Row key={b.id} icon="History" iconColor="var(--teal)" title={backupTitle(b)} subtitle={`${b.label} · treningi: ${b.counts.trainings}, wyniki: ${b.counts.results}`} onClick={() => onCopy(b)} />) : <Row title="Brak kopii" subtitle={copiesError || 'Pierwsza powstanie przy kolejnym uruchomieniu'} chevron={false} />}
+          </List>
+        )}
+
+        <List header="Dane przykładowe" footer="Pokazowy sezon jest zapisany osobno. Twoje dane pozostają nietknięte." style={{ '--i': 5 }}>
+          {demo ? (
+            <Row
+              icon="Sparkles"
+              iconColor="var(--orange)"
+              title="Wróć do swoich danych"
+              onClick={async () => {
+                await exitDemo();
+                ui.toast('Wrócono do Twoich danych');
+              }}
+            />
+          ) : (
+            <Row
+              icon="Sparkles"
+              iconColor="var(--orange)"
+              title="Zobacz dane przykładowe"
+              onClick={() => {
+                enterDemo();
+                ui.toast('Oglądasz dane przykładowe');
+              }}
+            />
+          )}
         </List>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImport} />
 
@@ -129,7 +208,7 @@ export function SettingsPage() {
             <Icon name="Waves" size={18} stroke={2.4} />
           </div>
           <b>Swim Elite Pro</b>
-          <div className="t-footnote muted">Wersja 1.0 · Twoje dane zostają na tym urządzeniu</div>
+          <div className="t-footnote muted">Wersja 1.1 · Twoje dane zostają na tym urządzeniu</div>
         </div>
       </div>
     </Page>

@@ -28,7 +28,7 @@ export function trainingTitle(t) {
 }
 
 export const KIND_ICON = { swim: 'Waves', dry: 'Dumbbell', recovery: 'HeartPulse' };
-export const CATEGORY_ICON = { swim: 'Waves', dry: 'Dumbbell', physio: 'Stethoscope', massage: 'HandHeart', recovery: 'Leaf', competition: 'Medal', rest: 'Moon' };
+export const CATEGORY_ICON = { swim: 'Waves', dry: 'Dumbbell', physio: 'Stethoscope', massage: 'HandHeart', recovery: 'Leaf', competition: 'Medal', rest: 'Moon', other: 'Flag' };
 
 export function trainingMeta(t, { withDate = false } = {}) {
   const parts = [];

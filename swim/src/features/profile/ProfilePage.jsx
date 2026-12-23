@@ -63,6 +63,10 @@ export function ProfilePage() {
           <Row className="accent" icon="Plus" iconColor="var(--blue)" title="Dodaj sezon" onClick={() => ui.openEditor('season')} chevron={false} />
         </List>
 
+        <List>
+          <Row icon="Trophy" iconColor="var(--gold)" title="Podsumowanie sezonu" href={`#/sezon/${season.id}`} />
+        </List>
+
         <List header="Kariera w liczbach" style={{ '--i': 3 }}>
           <Row icon="Zap" iconColor="var(--pink)" title={`Rekord – ${ev ? eventName(ev) : 'główna konkurencja'}`} value={pb ? formatSwimTime(pb.timeMs) : '—'} href={`#/wyniki/${p.mainEventId}?pool=${p.mainPool || 50}`} />
           <Row icon="Waves" iconColor="var(--cat-swim)" title="Łącznie przepłynięte" value={formatDistance(career.distance, { forceKm: true })} />

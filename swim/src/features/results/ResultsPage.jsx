@@ -4,11 +4,11 @@ import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
 import { Card, CardHead, EmptyState, IconButton, List, Row, Segmented, Pill, Button } from '../../components/ui.jsx';
 import { LineChart } from '../../components/Charts.jsx';
-import { useRoute, setQuery } from '../../router.jsx';
+import { navigate, useRoute, setQuery } from '../../router.jsx';
 import { allEvents, currentSeason } from '../../data/schema.js';
 import { eventName, STROKES } from '../../data/constants.js';
-import { annotatePB, lastResult, personalBests, resultKey, resultsFor } from '../../lib/stats.js';
-import { formatDate, isBetween, parseDate } from '../../lib/dates.js';
+import { annotatePB, bestOf, personalBests, resultKey, resultsFor } from '../../lib/stats.js';
+import { formatDate, isBetween, parseDate, plural, toISODate } from '../../lib/dates.js';
 import { formatSwimTime, formatDelta } from '../../lib/time.js';
 
 export function ResultsPage() {
@@ -47,12 +47,17 @@ export function ResultsPage() {
             </div>
           </div>
           {mainList.length > 1 ? (
-            <LineChart height={150} invert color="var(--pink)" points={mainList.map((r) => ({ id: r.id, t: parseDate(r.date).getTime(), y: r.timeMs, label: formatDate(r.date, 'medium'), marker: ann.get(r.id)?.isPB }))} format={(v) => formatSwimTime(v)} formatX={(t) => formatDate(new Date(t).toISOString().slice(0, 10), 'monthShort')} />
+            <LineChart height={150} invert color="var(--pink)" points={mainList.map((r) => ({ id: r.id, t: parseDate(r.date).getTime(), y: r.timeMs, label: formatDate(r.date, 'medium'), marker: ann.get(r.id)?.isPB }))} format={(v) => formatSwimTime(v)} formatX={(t) => formatDate(toISODate(new Date(t)), 'monthShort')} />
           ) : (
             !mainList.length && <p className="t-footnote muted" style={{ marginTop: 8 }}>Dodaj wyniki z basenu {pool} m, aby zobaczyć wykres postępów.</p>
           )}
         </a>
 
+        {totalResults > 0 && (
+          <List>
+            <Row icon="Zap" iconColor="var(--pink)" title="Historia rekordów życiowych" subtitle="Wszystkie konkurencje, chronologicznie" href="#/rekordy" />
+          </List>
+        )}
         {totalResults === 0 && (
           <Card>
             <EmptyState icon="Timer" color="var(--pink)" title="Baza wyników jest pusta" text="Dodaj wyniki z zawodów i sprawdzianów. Rekordy życiowe wyliczą się automatycznie – osobno dla basenu 25 m i 50 m." action="Dodaj wynik" onAction={() => ui.openEditor('result', { defaults: { pool } })} />
@@ -64,7 +69,7 @@ export function ResultsPage() {
             {evs.map((e) => {
               const pb = pbs.get(resultKey(e.id, pool));
               const list = resultsFor(state.results, e.id, pool);
-              const sb = list.filter((r) => isBetween(r.date, season.startDate, season.endDate)).reduce((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null);
+              const sb = bestOf(list.filter((r) => isBetween(r.date, season.startDate, season.endDate)));
               return (
                 <Row
                   key={e.id}
@@ -76,7 +81,7 @@ export function ResultsPage() {
                       {e.custom && <Pill color="var(--gray)">własna</Pill>}
                     </span>
                   }
-                  subtitle={pb ? `PB ${formatDate(pb.date, 'medium')}${sb && sb.id !== pb.id ? ` · SB ${formatSwimTime(sb.timeMs)}` : sb ? ' · w tym sezonie' : ''} · ${list.length} ${list.length === 1 ? 'wynik' : 'wyniki'}` : 'brak wyników'}
+                  subtitle={pb ? `PB ${formatDate(pb.date, 'medium')}${sb && sb.id !== pb.id ? ` · SB ${formatSwimTime(sb.timeMs)}` : sb ? ' · w tym sezonie' : ''} · ${list.length} ${plural(list.length, ['wynik', 'wyniki', 'wyników'])}` : 'brak wyników'}
                 >
                   <span className="metric sm" style={{ fontSize: 19, color: pb ? 'var(--label)' : 'var(--label-3)' }}>
                     {pb ? formatSwimTime(pb.timeMs) : '—'}
@@ -93,7 +98,7 @@ export function ResultsPage() {
           ))}
           <Row className="accent" title="Dodaj konkurencję" icon="Plus" iconColor="var(--blue)" onClick={() => ui.openEditor('customEvent')} chevron={false} />
         </List>
-        <Button variant="plain" onClick={() => (location.hash = '#/statystyki')}>
+        <Button variant="plain" onClick={() => navigate('/statystyki')}>
           Analiza zmian wyników
         </Button>
       </div>

@@ -6,6 +6,7 @@ import { Icon } from './Icon.jsx';
 /** Form state + validation. Errors appear after the first save attempt or after a field is left. */
 export function useForm(initial, schema = {}) {
   const [values, setValues] = useState(initial);
+  const [start] = useState(() => JSON.stringify(initial));
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const errors = useMemo(() => validate(values, typeof schema === 'function' ? schema(values) : schema), [values, schema]);
@@ -20,6 +21,7 @@ export function useForm(initial, schema = {}) {
     errors: visible,
     allErrors: errors,
     isValid: Object.keys(errors).length === 0,
+    dirty: JSON.stringify(values) !== start,
     set: (field, v) => setValues((s) => ({ ...s, [field]: typeof v === 'function' ? v(s[field]) : v })),
     setMany: (patch) => setValues((s) => ({ ...s, ...patch })),
     touch: (field) => setTouched((t) => ({ ...t, [field]: true })),
@@ -61,11 +63,11 @@ export function FRow({ label, error, children, htmlFor }) {
   );
 }
 
-export function FBlock({ label, error, children }) {
+export function FBlock({ label, error, children, htmlFor }) {
   return (
     <>
       <div className={`frow-block ${error ? 'invalid' : ''}`}>
-        {label && <label>{label}</label>}
+        {label && <label htmlFor={htmlFor}>{label}</label>}
         {children}
       </div>
       {error && <div className="field-error">{error}</div>}
@@ -146,9 +148,10 @@ export function SelectField({ label, error, options, placeholder, ...bind }) {
 }
 
 export function TextAreaField({ label, error, placeholder, rows = 3, ...bind }) {
+  const [id] = useState(nextId);
   return (
-    <FBlock label={label} error={error}>
-      <textarea className="textarea" rows={rows} placeholder={placeholder} {...bind} />
+    <FBlock label={label} error={error} htmlFor={id}>
+      <textarea id={id} className="textarea" rows={rows} placeholder={placeholder} {...bind} />
     </FBlock>
   );
 }
@@ -181,7 +184,7 @@ export function ScaleField({ label, value, onChange, max = 5, min = 1, color, la
   const control = (
     <div className="scale" style={{ '--c': color, justifyContent: block ? 'flex-start' : undefined }}>
       {items.map((i) => (
-        <button key={i} type="button" className={Number(value) === i ? 'on' : ''} onClick={() => onChange(Number(value) === i ? '' : i)} title={labels?.[i - min]}>
+        <button key={i} type="button" className={Number(value) === i ? 'on' : ''} aria-pressed={Number(value) === i} aria-label={`${label}: ${i}`} onClick={() => onChange(Number(value) === i ? '' : i)} title={labels?.[i - min]}>
           {i}
         </button>
       ))}

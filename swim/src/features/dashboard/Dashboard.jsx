@@ -8,9 +8,13 @@ import { Countdown, useNow } from '../../components/Countdown.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { allEvents, currentSeason } from '../../data/schema.js';
 import { eventName, STROKES } from '../../data/constants.js';
-import { attendance, competitionStartDateTime, lastResult, nextTraining, pendingTrainings, personalBests, resultKey, seasonTrainings, totals, trainingsInRange, upcomingCompetitions, weeklySeries, mainGoal } from '../../lib/stats.js';
+import { attendance, competitionStartDateTime, hasStartTime, lastResult, nextTraining, pendingTrainings, personalBests, resultKey, seasonTrainings, totals, trainingsInRange, upcomingCompetitions, weeklySeries, mainGoal } from '../../lib/stats.js';
 import { addDays, ageFrom, capitalize, formatDate, relativeDay, startOfWeek, today, plural, diffDays } from '../../lib/dates.js';
 import { formatDelta, formatDistance, formatHours, formatNumber, formatSwimTime, formatDuration } from '../../lib/time.js';
+import { navigate } from '../../router.jsx';
+import { weekSummary } from '../../lib/analysis.js';
+import { weekSentence } from '../stats/WeekPage.jsx';
+import { wellnessLine } from '../wellness/WellnessPage.jsx';
 import { MainGoalCard } from '../goals/GoalsPage.jsx';
 import { CategoryIcon, priorityLabel, trainingCategory, trainingMeta, trainingTitle } from '../shared.jsx';
 
@@ -48,6 +52,7 @@ export function Dashboard() {
       last: lastResult(state.results, p.mainEventId, p.mainPool || 50),
       weeks: weeklySeries(state.trainings, 10),
       goal: mainGoal(state),
+      wellness: state.wellness.find((w) => w.date === today()),
     };
   }, [state, season, now, p.mainEventId, p.mainPool]);
 
@@ -78,6 +83,10 @@ export function Dashboard() {
             action="Uzupełnij"
             onAction={() => ui.openEditor('status', { item: d.pending[0] })}
           />
+        )}
+
+        {!empty && season.endDate < today() && (
+          <Notice icon="Flag" color="var(--indigo)" title={`${season.name} już się zakończył`} text="Zobacz podsumowanie i dodaj nowy sezon." action="Podsumowanie" onAction={() => navigate(`/sezon/${season.id}`)} />
         )}
 
         {empty && (
@@ -153,7 +162,7 @@ export function Dashboard() {
                   <div className="t-footnote" style={{ marginBottom: 14 }}>
                     {[formatDate(d.comp.startDate, 'full'), d.comp.city, d.comp.poolLength ? `${d.comp.poolLength} m` : ''].filter(Boolean).join(' · ')}
                   </div>
-                  <Countdown target={competitionStartDateTime(d.comp, state.results)} />
+                  <Countdown target={competitionStartDateTime(d.comp, state.results)} daysOnly={!hasStartTime(d.comp, state.results)} />
                 </div>
               </a>
             ) : (
@@ -171,7 +180,7 @@ export function Dashboard() {
               <a href={`#/treningi/${d.next.id}`} className="next-t">
                 <CategoryIcon category={trainingCategory(d.next)} size={44} />
                 <div className="grow">
-                  <div className="t-footnote" style={{ color: 'var(--blue)', fontWeight: 600 }}>
+                  <div className="t-footnote" style={{ color: 'var(--blue-text)', fontWeight: 600 }}>
                     {relativeDay(d.next.date)}
                     {d.next.time ? `, ${d.next.time}` : ''}
                     {diffDays(today(), d.next.date) === 0 && d.next.time && <InTime date={d.next.date} time={d.next.time} now={now} />}
@@ -187,7 +196,7 @@ export function Dashboard() {
               <Button size="sm" variant="tinted" icon="Plus" onClick={() => ui.openEditor('training')}>
                 Trening
               </Button>
-              <Button size="sm" variant="gray" onClick={() => (location.hash = '#/treningi')}>
+              <Button size="sm" variant="gray" onClick={() => navigate('/treningi')}>
                 Plan tygodnia
               </Button>
             </div>
@@ -271,6 +280,21 @@ export function Dashboard() {
             </div>
           </a>
 
+          {/* Week in a sentence + daily check-in */}
+          {!empty && (
+            <a href="#/tydzien" className="card tappable span-2" style={{ '--i': 7 }}>
+              <CardHead icon="ListChecks" color="var(--blue)" title="Podsumowanie tygodnia" href />
+              <p className="week-sentence">{weekSentence(weekSummary(state, today()), state)}</p>
+            </a>
+          )}
+          <Card style={{ '--i': 7 }}>
+            <CardHead icon="HeartPulse" color="var(--cat-recovery)" title="Samopoczucie" right={<a href="#/samopoczucie" className="t-footnote" style={{ marginLeft: 'auto' }}>Dziennik</a>} />
+            <p className="t-subhead muted" style={{ marginBottom: 12 }}>{d.wellness ? wellnessLine(d.wellness) : 'Dziś jeszcze bez wpisu.'}</p>
+            <Button size="sm" variant="tinted" color="var(--cat-recovery)" icon={d.wellness ? 'Pencil' : 'Plus'} onClick={() => ui.openEditor('wellness', d.wellness ? { item: d.wellness } : {})}>
+              {d.wellness ? 'Zmień' : 'Zapisz'}
+            </Button>
+          </Card>
+
           {/* Weekly km */}
           <Card className="span-2" style={{ '--i': 7 }}>
             <CardHead icon="ChartColumn" color="var(--cat-swim)" title="Kilometry tygodniowo" right={<a href="#/statystyki" className="t-footnote" style={{ marginLeft: 'auto' }}>Statystyki</a>} />
@@ -278,7 +302,7 @@ export function Dashboard() {
               <BarChart
                 height={150}
                 data={d.weeks.map((w) => ({ key: w.key, label: formatDate(w.from, 'short').replace('.', ''), value: w.distance / 1000, tip: `tydzień od ${formatDate(w.from, 'short')}` }))}
-                format={(v, axis) => (axis ? formatNumber(v, 0) : `${formatNumber(v, 1)} km`)}
+                format={(v, axis) => (axis ? formatNumber(v, 1) : `${formatNumber(v, 1)} km`)}
                 color="var(--cat-swim)"
                 goal={distTarget / 1000}
                 ariaLabel="Kilometry tygodniowo"

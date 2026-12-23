@@ -18,15 +18,15 @@ function niceMax(v) {
   if (v <= 0) return 1;
   const exp = Math.pow(10, Math.floor(Math.log10(v)));
   const f = v / exp;
-  const nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  const nf = [1, 2, 3, 4, 5, 6, 8, 10].find((x) => f <= x + 1e-9);
   return nf * exp;
 }
 
 /**
- * Vertical bar chart. data: [{ key, label, value, tip? }].
+ * Vertical bar chart. data: [{ key, label, value, tip? }]; value null = no data (shown as a dash, not as zero).
  * Tap/hover a bar for its value; the latest bar is highlighted.
  */
-export function BarChart({ data, height = 160, color = 'var(--blue)', format = (v) => v, goal, goalLabel, highlight = 'last', ariaLabel }) {
+export function BarChart({ data, height = 160, color = 'var(--blue)', format = (v) => v, goal, goalLabel, highlight = 'last', max: fixedMax, ariaLabel }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState(null);
   const padL = 0;
@@ -35,7 +35,7 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
   const padB = 22;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
-  const max = niceMax(Math.max(goal || 0, ...data.map((d) => d.value), 0));
+  const max = fixedMax ?? niceMax(Math.max(goal || 0, ...data.map((d) => d.value), 0));
   const n = data.length || 1;
   const slot = innerW / n;
   const bw = Math.max(4, Math.min(28, slot * 0.58));
@@ -68,14 +68,16 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
           </g>
         )}
         {data.map((d, i) => {
-          const h = max ? (d.value / max) * innerH : 0;
+          const none = d.value == null;
+          const h = max && !none ? (d.value / max) * innerH : 0;
           const x = padL + slot * i + (slot - bw) / 2;
           const y = padT + innerH - h;
           const isHi = active == null ? i === hi : i === active;
           return (
             <g key={d.key} onMouseEnter={() => setActive(i)} onClick={() => setActive(i === active ? null : i)} style={{ cursor: 'pointer' }}>
               <rect x={padL + slot * i} y={padT} width={slot} height={innerH} fill="transparent" />
-              <rect
+              {none && <line x1={x + bw / 2 - 4} x2={x + bw / 2 + 4} y1={padT + innerH - 7} y2={padT + innerH - 7} stroke="var(--label-3)" strokeWidth="2" strokeLinecap="round" />}
+              {!none && <rect
                 className="bar-rect"
                 x={x}
                 y={h > 0 ? y : padT + innerH - 2}
@@ -84,10 +86,9 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
                 rx={Math.min(6, bw / 2)}
                 fill={d.color || color}
                 opacity={h > 0 ? (isHi ? 1 : 0.42) : 0.18}
-                style={{ animationDelay: `${i * 25}ms` }}
-              />
+              />}
               {i % labelEvery === 0 && (
-                <text className="axis-text" x={x + bw / 2} y={height - 5} textAnchor="middle" style={isHi ? { fill: 'var(--label)', fontWeight: 600 } : undefined}>
+                <text className="axis-text" x={Math.min(padL + innerW - 12, Math.max(14, x + bw / 2))} y={height - 5} textAnchor="middle" style={isHi ? { fill: 'var(--label)', fontWeight: 600 } : undefined}>
                   {d.label}
                 </text>
               )}
@@ -96,8 +97,8 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
         })}
       </svg>
       {active != null && data[active] && (
-        <div className="tip" style={{ left: Math.min(width - 60, Math.max(60, padL + slot * active + slot / 2)), top: padT + innerH - (data[active].value / max) * innerH - 6 }}>
-          <b>{format(data[active].value)}</b>
+        <div className="tip" style={{ left: Math.min(width - 60, Math.max(60, padL + slot * active + slot / 2)), top: Math.max(44, padT + innerH - ((data[active].value ?? 0) / max) * innerH - 6) }}>
+          <b>{data[active].value == null ? 'brak danych' : format(data[active].value)}</b>
           {data[active].tip || data[active].label}
         </div>
       )}
@@ -241,6 +242,11 @@ export function LineChart({ points, height = 200, color = 'var(--blue)', format 
               </text>
             )}
           </>
+        )}
+        {formatX && innerW > 260 && geo.t1 !== geo.t0 && (
+          <text className="axis-text" x={padL + innerW / 2} y={height - 5} textAnchor="middle">
+            {formatX((geo.t0 + geo.t1) / 2)}
+          </text>
         )}
         {active != null && <line x1={geo.xy[active][0]} x2={geo.xy[active][0]} y1={padT} y2={padT + innerH} stroke="var(--separator-strong)" strokeWidth="1" />}
       </svg>

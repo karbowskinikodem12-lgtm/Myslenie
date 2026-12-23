@@ -10,6 +10,8 @@ import { MISSED_REASONS, TRAINING_KINDS } from '../../data/constants.js';
 import { currentSeason } from '../../data/schema.js';
 import { capitalize, endOfMonth, formatDate, startOfMonth, today, plural } from '../../lib/dates.js';
 import { TrainingRow, trainingTitle } from '../shared.jsx';
+import { Regularity } from './Regularity.jsx';
+import { navigate } from '../../router.jsx';
 
 export function AttendancePage() {
   const { state } = useStore();
@@ -33,7 +35,7 @@ export function AttendancePage() {
   const months = list.length ? monthlySeries(state.trainings, monthFrom, monthTo).slice(-12) : [];
 
   return (
-    <Page title="Frekwencja" back={{ href: '#/treningi', label: 'Treningi' }}>
+    <Page title="Frekwencja i regularność" back={{ href: '#/treningi', label: 'Treningi' }}>
       <div className="stack stagger">
         <div className="list" style={{ '--i': 0 }}>
           <SelectField label="Okres" value={scope} onChange={(e) => setScope(e.target.value)} options={ranges} />
@@ -140,13 +142,16 @@ export function AttendancePage() {
           </Card>
         </div>
 
+        {list.length > 0 && <Regularity trainings={state.trainings} from={range.from} to={range.to} target={state.settings.weeklySessionsTarget} />}
+
         {months.length > 1 && (
           <Card>
             <CardHead icon="ChartColumn" color="var(--green)" title="Frekwencja w miesiącach" />
             <BarChart
-              data={months.map((m) => ({ key: m.key, label: capitalize(formatDate(m.key, 'monthShort')).replace('.', ''), value: m.rate == null ? 0 : Math.round(m.rate * 100), tip: capitalize(formatDate(m.key, 'month')) }))}
+              data={months.map((m) => ({ key: m.key, label: capitalize(formatDate(m.key, 'monthShort')).replace('.', ''), value: m.rate == null ? null : Math.round(m.rate * 100), tip: capitalize(formatDate(m.key, 'month')) }))}
               color="var(--green)"
               format={(v) => `${Math.round(v)}%`}
+              max={100}
               ariaLabel="Frekwencja miesięczna"
             />
           </Card>
@@ -172,7 +177,7 @@ export function AttendancePage() {
             <EmptyState icon="CalendarCheck" title="Brak treningów w tym okresie" text="Zaplanuj treningi, a frekwencja policzy się automatycznie." action="Dodaj trening" onAction={() => ui.openEditor('training')} />
           </Card>
         )}
-        <Button variant="plain" onClick={() => (location.hash = '#/treningi?tab=dziennik')}>
+        <Button variant="plain" onClick={() => navigate('/treningi?tab=dziennik')}>
           Pokaż wszystkie treningi
         </Button>
       </div>

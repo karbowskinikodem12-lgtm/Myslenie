@@ -72,7 +72,7 @@ function buildBlocks(tpl) {
 
 const blocksTotal = (b) => b.reduce((s, x) => s + x.sets.reduce((a, y) => a + (Number(y.rounds) || 1) * Number(y.reps) * Number(y.distance), 0), 0);
 
-export function createDemoState(keepProfile) {
+export function createDemoState() {
   n = 0;
   const r = rng(20261221);
   const base = createEmptyState();
@@ -94,7 +94,6 @@ export function createDemoState(keepProfile) {
     mainPool: 50,
     mainStroke: 'fly',
     currentSeasonId: season.id,
-    ...(keepProfile?.firstName ? { ...keepProfile, currentSeasonId: season.id } : {}),
   };
 
   // ---------------------------------------------------------------- trainings
@@ -299,8 +298,28 @@ export function createDemoState(keepProfile) {
     { id: id('tml'), type: 'training', date: `${y}-08-02`, title: 'Obóz kadry wojewódzkiej', description: 'Zakopane, 2 tygodnie, 112 km w wodzie.' },
   ];
 
+  const wellness = [];
+  for (let i = 27; i >= 0; i--) {
+    if (i === 19 || i === 11) continue;
+    const date = addDays(t0, -i);
+    const hard = trainings.some((t) => t.date === addDays(date, -1) && t.status === 'done' && t.fatigue >= 7);
+    wellness.push({
+      id: `wel_${date}`,
+      date,
+      mood: hard ? 3 : 3 + Math.round(r() * 2),
+      energy: hard ? 2 + Math.round(r()) : 3 + Math.round(r() * 2),
+      sleepHours: 7 + Math.round(r() * 4) / 2,
+      sleepQuality: 3 + Math.round(r() * 2),
+      soreness: hard ? 3 + Math.round(r()) : 1 + Math.round(r() * 2),
+      stress: 1 + Math.round(r() * 2),
+      restingHr: 48 + Math.round(r() * 7),
+      notes: '',
+    });
+  }
+
   return {
     ...base,
+    wellness,
     profile,
     settings: { ...base.settings, onboarded: true, weeklyDistanceTarget: 32000, weeklySessionsTarget: 9 },
     seasons: [prevSeason, season],

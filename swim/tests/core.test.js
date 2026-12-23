@@ -102,7 +102,8 @@ describe('personal bests', () => {
   it('reports changes in a range', () => {
     const state = { ...createEmptyState(), results };
     const ch = resultChanges(state, '2026-01-01', '2026-12-31').find((c) => c.key === '200fly|50');
-    expect(ch.changeMs).toBe(-10000);
+    // The 2:00 swim is marked countsForPB: false (e.g. a relay leg), so it is not an improvement.
+    expect(ch.changeMs).toBe(-1500);
   });
 });
 

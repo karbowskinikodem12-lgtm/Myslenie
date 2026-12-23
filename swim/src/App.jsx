@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { StoreProvider, useStore } from './data/store.jsx';
 import { UIProvider, useUI } from './app/UIContext.jsx';
 import { useTheme } from './app/theme.js';
-import { useRoute } from './router.jsx';
+import { navigate, useRoute } from './router.jsx';
 import { Icon } from './components/Icon.jsx';
 import { Avatar } from './components/ui.jsx';
 import { currentSeason } from './data/schema.js';
@@ -32,10 +32,23 @@ import { ProfileEditor } from './features/profile/ProfileEditor.jsx';
 import { SeasonEditor } from './features/profile/SeasonEditor.jsx';
 import { SettingsPage } from './features/profile/SettingsPage.jsx';
 import { MorePage } from './features/MorePage.jsx';
+import { RescheduleSheet } from './features/training/RescheduleEditor.jsx';
+import { WeekPage } from './features/stats/WeekPage.jsx';
+import { SeasonPage } from './features/stats/SeasonPage.jsx';
+import { RecordsPage } from './features/results/RecordsPage.jsx';
+import { WellnessPage } from './features/wellness/WellnessPage.jsx';
+import { WellnessEditor } from './features/wellness/WellnessEditor.jsx';
+import { RecoveryScreen } from './app/RecoveryScreen.jsx';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
+import { Button, Card, EmptyState } from './components/ui.jsx';
+import { Page } from './components/Page.jsx';
+import { exportJSON } from './lib/exporter.js';
 
 const EDITORS = {
   training: TrainingEditor,
   status: StatusEditor,
+  reschedule: RescheduleSheet,
+  wellness: WellnessEditor,
   event: EventEditor,
   competition: CompetitionEditor,
   result: ResultEditor,
@@ -54,6 +67,7 @@ const NAV = [
   { group: 'Trening', items: [
     { href: '#/treningi', id: 'treningi', label: 'Plan i dziennik', icon: 'Waves', color: 'var(--cat-swim)' },
     { href: '#/frekwencja', id: 'frekwencja', label: 'Frekwencja', icon: 'ChartPie', color: 'var(--teal)' },
+    { href: '#/samopoczucie', id: 'samopoczucie', label: 'Samopoczucie', icon: 'HeartPulse', color: 'var(--cat-recovery)' },
     { href: '#/cele', id: 'cele', label: 'Moje cele', icon: 'Target', color: 'var(--green)' },
   ] },
   { group: 'Start', items: [
@@ -69,8 +83,8 @@ const TABS = [
   { href: '#/', ids: [''], label: 'Pulpit', icon: 'LayoutGrid' },
   { href: '#/kalendarz', ids: ['kalendarz'], label: 'Kalendarz', icon: 'Calendar' },
   { href: '#/treningi', ids: ['treningi', 'frekwencja'], label: 'Treningi', icon: 'Waves' },
-  { href: '#/zawody', ids: ['zawody', 'wyniki'], label: 'Zawody', icon: 'Medal' },
-  { href: '#/wiecej', ids: ['wiecej', 'cele', 'statystyki', 'kariera', 'profil', 'ustawienia'], label: 'Więcej', icon: 'Ellipsis' },
+  { href: '#/zawody', ids: ['zawody', 'wyniki', 'rekordy'], label: 'Zawody', icon: 'Medal' },
+  { href: '#/wiecej', ids: ['wiecej', 'cele', 'statystyki', 'tydzien', 'sezon', 'samopoczucie', 'kariera', 'profil', 'ustawienia'], label: 'Więcej', icon: 'Ellipsis' },
 ];
 
 function Screen({ route }) {
@@ -88,6 +102,14 @@ function Screen({ route }) {
       return b ? <CompetitionDetail id={b} /> : <CompetitionsPage />;
     case 'wyniki':
       return b ? <EventDetail eventId={b} /> : <ResultsPage />;
+    case 'rekordy':
+      return <RecordsPage />;
+    case 'tydzien':
+      return <WeekPage />;
+    case 'sezon':
+      return <SeasonPage id={b} />;
+    case 'samopoczucie':
+      return <WellnessPage />;
     case 'cele':
       return <GoalsPage />;
     case 'statystyki':
@@ -101,12 +123,19 @@ function Screen({ route }) {
     case 'wiecej':
       return <MorePage />;
     default:
-      return <Dashboard />;
+      return (
+        <Page title="Nie ma takiej strony">
+          <Card>
+            <EmptyState icon="SearchX" title="Nieznany adres" text="Ten ekran nie istnieje albo został przeniesiony." />
+            <Button className="block" onClick={() => navigate('/')}>Wróć na pulpit</Button>
+          </Card>
+        </Page>
+      );
   }
 }
 
 function Shell() {
-  const { state, ready, saveError } = useStore();
+  const { state, ready, saveError, loadError, volatile, exitDemo } = useStore();
   const ui = useUI();
   const route = useRoute();
   useTheme(state.settings.theme);
@@ -117,10 +146,7 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  useEffect(() => {
-    if (saveError) ui.toast(saveError, { error: true });
-  }, [saveError, ui]);
-
+  if (loadError) return <RecoveryScreen />;
   if (!ready) return <div className="boot" />;
   const p = state.profile;
   const name = `${p.firstName} ${p.lastName}`.trim();
@@ -160,7 +186,21 @@ function Shell() {
       </nav>
 
       <main className="main" key={route.path}>
-        <Screen route={route} />
+        {(saveError || volatile) && (
+          <div className="top-banner error" role="alert">
+            <span className="grow">{saveError || 'Ta przeglądarka nie pozwala zapisywać danych (np. tryb prywatny). Po zamknięciu karty wpisy znikną.'}</span>
+            <button type="button" onClick={() => exportJSON(state)}>Pobierz kopię</button>
+          </div>
+        )}
+        {state.meta.demo && (
+          <div className="top-banner" role="status">
+            <span className="grow">Oglądasz <b>dane przykładowe</b>. Twoje dane są bezpieczne i osobno.</span>
+            <button type="button" onClick={async () => { await exitDemo(); navigate('/'); ui.toast('Wrócono do Twoich danych'); }}>Zakończ</button>
+          </div>
+        )}
+        <ErrorBoundary key={`${route.path}|${!!state.meta.demo}`} onExport={() => exportJSON(state)}>
+          <Screen route={route} />
+        </ErrorBoundary>
       </main>
 
       <nav className="tabbar" aria-label="Główna nawigacja">

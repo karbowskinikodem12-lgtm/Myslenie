@@ -1,5 +1,6 @@
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
+import { useDeleteRecord } from '../training/actions.js';
 import { Sheet } from '../../components/Sheet.jsx';
 import { DateField, FBlock, FGroup, FRow, NumberField, SelectField, SwimTimeField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Chip, Segmented, Button } from '../../components/ui.jsx';
@@ -13,7 +14,8 @@ import { today, formatDate } from '../../lib/dates.js';
 const DEFAULT_METRIC = { time: 'time', consistency: 'attendance', monthly: 'monthDistance' };
 
 export function GoalEditor({ item, defaults = {}, onClose }) {
-  const { state, save, remove } = useStore();
+  const { state, save } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const events = allEvents(state);
@@ -89,14 +91,11 @@ export function GoalEditor({ item, defaults = {}, onClose }) {
   };
 
   const onDelete = async () => {
-    if (!(await ui.confirm({ title: 'Usunąć cel?' }))) return;
-    remove('goals', item.id);
-    ui.toast('Usunięto cel');
-    onClose();
+    if (await deleteRecord('goals', item.id, { title: 'Usunąć cel?', done: 'Usunięto cel' })) onClose();
   };
 
   return (
-    <Sheet title={isNew ? 'Nowy cel' : 'Edytuj cel'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? 'Nowy cel' : 'Edytuj cel'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Rodzaj celu">
         <FBlock>
           <div className="chips">

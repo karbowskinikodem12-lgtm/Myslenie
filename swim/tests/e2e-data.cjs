@@ -1,0 +1,212 @@
+// Data safety, dependencies between modules and the newer screens, in a real browser.
+// Run next to e2e.cjs (same server). Every scenario has its own empty browser profile.
+const { chromium, devices } = require('playwright');
+const fs = require('fs');
+const B = process.env.BASE_URL || 'http://localhost:4173/';
+const KEY = 'swimelite:v1';
+const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+const base = (x = {}) => ({ schemaVersion: 1, profile: { firstName: 'T' }, settings: { onboarded: true }, trainings: [], results: [], competitions: [], events: [], ...x });
+const sw = (id, n, x = {}) => ({ id, kind: 'swim', title: id, date: iso(n), time: '17:00', durationMin: 90, status: 'planned', swim: { poolLength: 50, plannedDistance: 5000, actualDistance: null, strokes: [], blocks: [] }, ...x });
+const done = (id, n, m = 4000, x = {}) => sw(id, n, { status: 'done', swim: { poolLength: 50, plannedDistance: 5000, actualDistance: m, strokes: [], blocks: [] }, ...x });
+
+const scenarios = {
+  async 'series: weekday repeats, edit and delete of the following ones'({ p, go, get, ok }) {
+    await go('/treningi');
+    await p.getByRole('button', { name: 'Dodaj trening', exact: true }).click();
+    await p.getByLabel('Nazwa').first().fill('Seria');
+    const first = iso(1);
+    await p.getByLabel('Data', { exact: true }).fill(first);
+    await p.locator('.sheet').getByRole('button', { name: 'Co tydzień' }).click();
+    await p.locator('.weekday-pick button').nth((new Date(iso(3)).getDay() + 6) % 7).click();
+    await p.getByLabel('Do dnia').fill(iso(1 + 14));
+    await p.getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await p.waitForTimeout(500);
+    let t = (await get()).trainings.sort((a, b) => a.date.localeCompare(b.date));
+    const wd = new Set(t.slice(1).map((x) => new Date(x.date).getDay()));
+    ok(t.length === 5 && wd.size === 2, `5 sessions on 2 weekdays (${t.length}/${wd.size})`);
+    await go('/treningi/' + t[1].id);
+    await p.getByRole('button', { name: 'Zmień termin' }).first().click();
+    await p.getByLabel('Godzina').fill('06:15');
+    await p.getByRole('button', { name: 'Przenieś' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: /^Ten i / }).click();
+    await p.waitForTimeout(500);
+    t = (await get()).trainings.sort((a, b) => a.date.localeCompare(b.date));
+    ok(t[0].time === '17:00' && t.slice(1).every((x) => x.time === '06:15'), 'time changed from the chosen session on');
+    await p.getByRole('button', { name: 'Usuń trening' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: /^Ten i / }).click();
+    await p.waitForTimeout(500);
+    ok((await get()).trainings.length === 1, 'following sessions deleted');
+    await p.getByRole('button', { name: 'Cofnij' }).click();
+    await p.waitForTimeout(300);
+    ok((await get()).trainings.length === 5, 'and brought back with undo');
+  },
+  seed_edit: base({ trainings: [done('a', -40, 4000, { notes: 'x' })] }),
+  async 'edit: an old entry updates calories, distance, statistics'({ p, go, get, ok }) {
+    await go('/treningi/a');
+    await p.getByRole('button', { name: 'Edytuj', exact: true }).last().click();
+    await p.getByLabel('Dystans wykonany').fill('6200');
+    await p.getByLabel('Spalone kalorie').fill('810');
+    await p.getByRole('button', { name: 'Zapisz' }).click();
+    await p.waitForTimeout(500);
+    const t = (await get()).trainings[0];
+    ok(t.swim.actualDistance === 6200 && t.calories === 810 && t.notes === 'x' && t.date === iso(-40), 'saved, other fields unchanged');
+    await go('/statystyki?okres=all');
+    ok(await p.getByText('6,2').first().isVisible(), 'statistics show the new distance');
+    ok(await p.getByText('wpisane w 1 z 1').isVisible(), 'calories coverage');
+  },
+  seed_journal: base({ trainings: [done('woda', -3), sw('silownia', -4, { kind: 'dry', status: 'done', swim: undefined, dry: { category: 'gym', exercises: [] } }), done('dawno', -80)] }),
+  async 'journal: filters survive opening an entry and going back'({ p, go, ok }) {
+    await go('/treningi?tab=dziennik');
+    ok((await p.locator('.lrow .ltitle').count()) === 3, 'whole history');
+    await p.getByRole('button', { name: 'Na sucho', exact: true }).click();
+    ok((await p.locator('.lrow .ltitle').count()) === 1, 'filtered by kind');
+    await p.locator('.lrow .ltitle').first().click();
+    await p.waitForTimeout(300);
+    await p.locator('.back-link').last().click();
+    await p.waitForTimeout(300);
+    ok((await p.locator('.lrow .ltitle').count()) === 1 && p.url().includes('kind=dry'), 'filter kept after going back');
+    await p.getByRole('button', { name: 'Wyczyść filtry' }).click();
+    await p.getByLabel('Szukaj treningów').fill('dawno');
+    await p.waitForTimeout(500);
+    ok((await p.locator('.lrow .ltitle').count()) === 1, 'search');
+  },
+  seed_backup: base({ trainings: [done('stary', -3)] }),
+  async 'backups: delete all, restore the automatic copy, merge a file'({ p, go, get, ok }) {
+    await go('/ustawienia');
+    await p.getByText('Usuń wszystkie dane').click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Usuń wszystko' }).click();
+    await p.waitForTimeout(700);
+    ok(!(await get())?.trainings?.length, 'data erased');
+    const skip = p.getByRole('button', { name: 'Pomiń' });
+    if (await skip.count()) await skip.click();
+    await go('/ustawienia');
+    await p.getByText('Przed usunięciem danych').first().click();
+    await p.getByRole('button', { name: 'Przywróć tę kopię' }).click();
+    await p.waitForTimeout(700);
+    ok((await get()).trainings[0]?.id === 'stary', 'restored from the automatic copy');
+    const file = `${require('os').tmpdir()}/swim-e2e-${process.pid}.json`;
+    fs.writeFileSync(file, JSON.stringify({ app: 'swim-elite-pro', ...base({ trainings: [done('nowy', -1)] }) }));
+    await p.locator('input[type=file]').setInputFiles(file);
+    await p.locator('.action-sheet').getByRole('button', { name: 'Scal z obecnymi danymi' }).click();
+    await p.waitForTimeout(700);
+    fs.unlinkSync(file);
+    ok((await get()).trainings.map((t) => t.id).sort().join() === 'nowy,stary', 'file merged with current data');
+  },
+  seed_corrupt: '{"trainings":[{"id":"a"',
+  async 'corrupted save: kept, a fresh start is offered'({ p, go, ok }) {
+    await go('/');
+    ok(await p.getByText('Nie udało się odczytać danych').isVisible(), 'recovery screen');
+    ok((await p.evaluate((k) => localStorage.getItem(k), KEY)) === '{"trainings":[{"id":"a"', 'nothing overwritten');
+    await p.getByRole('button', { name: /Zacznij od nowa/ }).click();
+    await p.waitForTimeout(500);
+    ok(await p.evaluate(() => Object.keys(localStorage).some((k) => localStorage.getItem(k) === '{"trainings":[{"id":"a"')), 'broken text set aside');
+  },
+  async 'wellness: one entry a day, edit, undo delete'({ p, go, get, ok }) {
+    await go('/samopoczucie');
+    await p.getByRole('button', { name: 'Zapisz, jak się czujesz' }).click();
+    await p.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    ok(await p.getByText('Uzupełnij co najmniej jedno pole').isVisible(), 'empty entry refused');
+    await p.getByRole('button', { name: 'Energia: 4' }).click();
+    await p.getByLabel('Długość snu').fill('8,5');
+    await p.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await p.waitForTimeout(500);
+    let w = (await get()).wellness;
+    ok(w.length === 1 && w[0].sleepHours === 8.5 && w[0].energy === 4, 'saved');
+    await p.getByRole('button', { name: 'Zmień wpis' }).click();
+    await p.getByRole('button', { name: 'Usuń wpis' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+    await p.waitForTimeout(500);
+    ok(!(await get()).wellness.length, 'deleted');
+    await p.getByRole('button', { name: 'Cofnij' }).click();
+    await p.waitForTimeout(300);
+    ok((await get()).wellness.length === 1, 'undone');
+  },
+  seed_prep: base({ competitions: [{ id: 'c', name: 'Mistrzostwa', startDate: iso(9), endDate: '', poolLength: 50, priority: 'main' }], trainings: [done('t', -5)], results: [{ id: 'r0', eventId: '200fly', pool: 50, date: iso(-60), timeMs: 130000, competitionId: '' }, { id: 'r', competitionId: 'c', eventId: '200fly', pool: 50, date: iso(9), startTime: '', timeMs: null }] }),
+  async 'competition: preparation panel, checklist, countdown without an hour'({ p, go, get, ok }) {
+    await go('/zawody/c');
+    ok(await p.getByText('dodaj godzinę startu').first().isVisible(), 'only days are counted without a start time');
+    ok(await p.getByText(/rekord 2:10\.00/).isVisible(), 'own record shown');
+    await p.getByText('Wstaw typową listę').click();
+    await p.getByRole('checkbox').first().click();
+    await p.waitForTimeout(300);
+    const c = (await get()).competitions[0];
+    ok(c.checklist.length === 8 && c.checklist[0].done, 'checklist saved');
+  },
+  async 'calendar: repeated and multi-day events, category filter'({ p, go, get, ok }) {
+    const add = async () => {
+      await p.locator('.page-head').getByRole('button', { name: /Dodaj/ }).first().click();
+      await p.locator('.action-sheet').getByRole('button', { name: /wydarzenie|odpoczynek/i }).first().click();
+      await p.waitForTimeout(300);
+    };
+    await go('/kalendarz');
+    await add();
+    await p.getByLabel('Nazwa').fill('Obóz');
+    await p.getByLabel('Koniec (kilka dni)').fill(iso(3));
+    await p.locator('.sheet').getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await p.waitForTimeout(500);
+    await go('/kalendarz?view=day&d=' + iso(2));
+    ok(await p.getByText('Obóz').first().isVisible(), 'visible on a middle day');
+    await go('/kalendarz?view=day&d=' + iso(4));
+    ok((await p.getByText('Obóz').count()) === 0, 'not visible after the end');
+    await go('/kalendarz?view=day&d=' + iso(2) + '&f=swim');
+    ok((await p.getByText('Obóz').count()) === 0, 'filter hides other categories');
+    await go('/kalendarz');
+    await add();
+    await p.getByLabel('Nazwa').fill('Fizjo');
+    await p.locator('.sheet').getByRole('button', { name: 'Co tydzień' }).click();
+    await p.getByLabel('Do dnia').fill(iso(21));
+    await p.locator('.sheet').getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await p.waitForTimeout(500);
+    ok((await get()).events.filter((e) => e.title === 'Fizjo').length === 4, 'event repeated weekly');
+  },
+  seed_screens: base({ trainings: Array.from({ length: 90 }, (_, i) => done('t' + i, -i * 2, 3000 + i * 10, { title: 'Bardzo długa nazwa jednostki treningowej z wieloma szczegółami' })), results: [{ id: 'r1', eventId: '200fly', pool: 50, date: iso(-100), timeMs: 130000, competitionId: '' }, { id: 'r2', eventId: '200fly', pool: 50, date: iso(-20), timeMs: 128500, competitionId: '' }] }),
+  async 'every screen opens, no overflow, no errors'({ p, go, ok }) {
+    await p.setViewportSize({ width: 320, height: 700 });
+    const bad = [];
+    const routes = ['/', '/kalendarz', '/kalendarz?view=week', '/kalendarz?view=day', '/treningi', '/treningi?tab=dziennik', '/treningi/t1', '/zawody', '/wyniki', '/wyniki/200fly?pool=50', '/rekordy', '/cele', '/statystyki', '/statystyki?okres=week', '/statystyki?okres=month', '/statystyki?okres=all', '/tydzien', '/sezon', '/samopoczucie', '/kariera', '/profil', '/ustawienia', '/frekwencja', '/wiecej', '/nie-ma'];
+    for (const r of routes) {
+      await go(r, 250);
+      // Against the device width: on phones innerWidth grows together with overflowing content.
+      const x = await p.evaluate((w) => [document.documentElement.scrollWidth - w, document.body.innerText.length], p.viewportSize().width);
+      if (x[0] > 0 || x[1] < 60) bad.push(`${r} ${x}`);
+    }
+    ok(!bad.length, `${routes.length} screens ${bad.join('; ')}`);
+  },
+};
+
+(async () => {
+  const b = await chromium.launch();
+  let failed = 0;
+  const names = Object.keys(scenarios).filter((k) => !k.startsWith('seed_') && k.includes(process.argv[2] || ''));
+  const keys = Object.keys(scenarios);
+  const run = async (name) => {
+    const prev = keys[keys.indexOf(name) - 1];
+    const seed = prev?.startsWith('seed_') ? scenarios[prev] : base();
+    const ctx = await b.newContext({ ...devices['iPhone 14 Pro'], deviceScaleFactor: 1, locale: 'pl-PL', timezoneId: 'Europe/Warsaw' });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(6000);
+    const errors = [];
+    const log = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    try {
+      await p.goto(B + 'icon.svg');
+      await p.evaluate(([k, s]) => localStorage.setItem(k, s), [KEY, typeof seed === 'string' ? seed : JSON.stringify(seed)]);
+      const go = async (r, ms = 450) => { await p.goto(B + '#' + r); await p.waitForTimeout(ms); };
+      const get = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+      const ok = (c, m) => { if (!c) throw new Error(m); log.push(`  ok   ${m}`); };
+      await scenarios[name]({ p, go, get, ok });
+      if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
+    } catch (e) {
+      failed++;
+      log.push('  FAIL ' + e.message.split('\n').slice(0, 4).join(' '));
+    }
+    console.log([name, ...log].join('\n'));
+    await ctx.close();
+  };
+  // Three at a time keeps the run short without overloading the machine.
+  await Promise.all([0, 1, 2].map(async () => { while (names.length) await run(names.shift()); }));
+  await b.close();
+  console.log(failed ? `${failed} FAILED` : 'all scenarios passed');
+  process.exit(failed ? 1 : 0);
+})();

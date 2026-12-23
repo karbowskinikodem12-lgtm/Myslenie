@@ -32,7 +32,7 @@
   --material: rgba(249, 249, 251, 0.78);
   --material-strong: rgba(255, 255, 255, 0.92);
   --label: #000000;
-  --label-2: rgba(60, 60, 67, 0.62);
+  --label-2: rgba(60, 60, 67, 0.76);
   --label-3: rgba(60, 60, 67, 0.34);
   --label-4: rgba(60, 60, 67, 0.18);
   --fill: rgba(120, 120, 128, 0.12);
@@ -65,6 +65,14 @@
   --cat-recovery: #af52de;
   --cat-competition: #f2b400;
   --cat-rest: #00c7be;
+  --cat-other: #8e8e93;
+
+  /* Darker shades for small coloured text on light surfaces. */
+  --blue-text: #0062cc;
+  --green-text: #1e7e34;
+  --orange-text: #a85f00;
+  --red-text: #d0271d;
+  --pill-mix: 58%;
 
   --ring-1: #0a84ff;
   --ring-1b: #5e5ce6;
@@ -90,7 +98,7 @@
   --material: rgba(22, 22, 24, 0.78);
   --material-strong: rgba(28, 28, 30, 0.94);
   --label: #ffffff;
-  --label-2: rgba(235, 235, 245, 0.62);
+  --label-2: rgba(235, 235, 245, 0.68);
   --label-3: rgba(235, 235, 245, 0.32);
   --label-4: rgba(235, 235, 245, 0.16);
   --fill: rgba(120, 120, 128, 0.24);
@@ -123,6 +131,13 @@
   --cat-recovery: #bf5af2;
   --cat-competition: #ffd60a;
   --cat-rest: #63e6e2;
+  --cat-other: #98989d;
+
+  --blue-text: #4da3ff;
+  --green-text: #30d158;
+  --orange-text: #ff9f0a;
+  --red-text: #ff6961;
+  --pill-mix: 82%;
 
   --ring-1: #40a9ff;
   --ring-1b: #5e5ce6;

@@ -1,5 +1,5 @@
 // All statistics are derived from stored records – nothing here is hard-coded or estimated.
-import { addDays, endOfMonth, isBetween, startOfMonth, startOfWeek, toDateTime, today, addMonths } from './dates.js';
+import { addDays, endOfMonth, isBetween, startOfMonth, startOfWeek, toDateTime, today, addMonths, plural } from './dates.js';
 import { allEvents, currentSeason } from '../data/schema.js';
 import { eventName, MISSED_REASONS } from '../data/constants.js';
 import { formatSwimTime, formatDistance } from './time.js';
@@ -20,6 +20,15 @@ export function seasonTrainings(state, season = currentSeason(state)) {
   return trainingsInRange(state.trainings, season?.startDate, season?.endDate);
 }
 
+/** Metres counted for a completed session: entered, else planned, else the sum of written sets. */
+export function resolveDistance(swim) {
+  for (const v of [swim?.actualDistance, swim?.plannedDistance, blocksDistance(swim?.blocks)]) {
+    const n = Number(v);
+    if (v !== '' && v != null && Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
 /** Distance actually swum (only completed swim sessions count). */
 export function swimDistance(t) {
   if (t.kind !== 'swim' || !isDone(t)) return 0;
@@ -28,9 +37,23 @@ export function swimDistance(t) {
 
 export function blocksDistance(blocks = []) {
   return blocks.reduce(
-    (sum, b) => sum + (b.sets || []).reduce((s, set) => s + (Number(set.reps) || 0) * (Number(set.distance) || 0) * (Number(set.rounds) || 1), 0),
+    (sum, b) => sum + (b.sets || []).reduce((s, set) => s + setDistance(set), 0),
     0,
   );
+}
+
+const count = (v) => (v === '' || v == null ? 1 : Math.max(0, Number(String(v).replace(',', '.')) || 0));
+
+/** rounds × reps × metres; an empty number of reps means one, exactly as it is displayed. */
+export function setDistance(set) {
+  return Math.round(count(set.rounds) * count(set.reps) * (Math.max(0, Number(String(set.distance ?? '').replace(',', '.'))) || 0));
+}
+
+/** Metres per stroke from the written sets: [[strokeId, metres]], largest first. */
+export function strokeDistances(blocks = []) {
+  const m = new Map();
+  for (const b of blocks) for (const s of b.sets || []) if (setDistance(s)) m.set(s.stroke, (m.get(s.stroke) || 0) + setDistance(s));
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
 export function totals(trainings) {
@@ -41,12 +64,16 @@ export function totals(trainings) {
     duration: 0,
     calories: 0,
     byKind: { swim: 0, dry: 0, recovery: 0 },
+    withCalories: 0,
+    withoutDistance: 0,
     durationByKind: { swim: 0, dry: 0, recovery: 0 },
   };
   for (const x of done) {
     t.distance += swimDistance(x);
     t.duration += Number(x.durationMin) || 0;
     t.calories += Number(x.calories) || 0;
+    if (Number(x.calories) > 0) t.withCalories += 1;
+    if (x.kind === 'swim' && !swimDistance(x)) t.withoutDistance += 1;
     t.byKind[x.kind] = (t.byKind[x.kind] || 0) + 1;
     t.durationByKind[x.kind] = (t.durationByKind[x.kind] || 0) + (Number(x.durationMin) || 0);
   }
@@ -136,7 +163,13 @@ export function timedResults(results) {
   return results.filter((r) => Number(r.timeMs) > 0 && !r.dq);
 }
 
-const chrono = (a, b) => (a.date || '').localeCompare(b.date || '') || (a.startTime || '').localeCompare(b.startTime || '') || (a.createdAt || '').localeCompare(b.createdAt || '');
+const ROUND_ORDER = { heat: 0, timed: 0, relay: 0, semi: 1, final: 2 };
+// On one day: heats before finals, then by start time, then in order of entry.
+const chrono = (a, b) =>
+  (a.date || '').localeCompare(b.date || '') ||
+  (ROUND_ORDER[a.round] ?? 0) - (ROUND_ORDER[b.round] ?? 0) ||
+  (a.startTime || '').localeCompare(b.startTime || '') ||
+  (a.createdAt || '').localeCompare(b.createdAt || '');
 
 /**
  * Walks every result in chronological order and marks those that beat the previous
@@ -170,6 +203,11 @@ export function personalBests(results) {
   return map;
 }
 
+/** Fastest result that counts for records; earlier one wins a tie. */
+export function bestOf(list) {
+  return list.filter((r) => r.countsForPB !== false).reduce((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null);
+}
+
 export function resultsFor(results, eventId, pool) {
   return timedResults(results)
     .filter((r) => r.eventId === eventId && (pool == null || Number(r.pool) === Number(pool)))
@@ -186,9 +224,14 @@ export function lastResult(results, eventId, pool) {
   return list[list.length - 1] ?? null;
 }
 
-export function pbCountInRange(results, from, to) {
+export const pbCountInRange = (results, from, to) => pbStats(results, from, to).total;
+
+/** Records in a period. The first ever result in an event is reported apart: it beats nothing. */
+export function pbStats(results, from, to) {
   const ann = annotatePB(results);
-  return timedResults(results).filter((r) => isBetween(r.date, from, to) && ann.get(r.id)?.isPB).length;
+  const list = timedResults(results).filter((r) => isBetween(r.date, from, to) && ann.get(r.id)?.isPB);
+  const first = list.filter((r) => ann.get(r.id).first).length;
+  return { total: list.length, first, improved: list.length - first };
 }
 
 /** For each event/pool with results in the range: first, best, last and the change. */
@@ -197,7 +240,7 @@ export function resultChanges(state, from, to) {
   const pbs = personalBests(state.results);
   const groups = new Map();
   for (const r of timedResults(state.results)) {
-    if (!isBetween(r.date, from, to)) continue;
+    if (!isBetween(r.date, from, to) || r.countsForPB === false) continue;
     const k = resultKey(r.eventId, r.pool);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
@@ -241,12 +284,15 @@ export function pastCompetitions(competitions, asOf = today()) {
   return competitions.filter((c) => competitionEnd(c) < asOf).sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
+/** True when the hour of the first start is known (otherwise only days can be counted down). */
+export const hasStartTime = (c, results = []) => !!c.startTime || results.some((r) => r.competitionId === c.id && r.date === c.startDate && r.startTime);
+
 export function competitionStartDateTime(c, results = []) {
   const starts = results
     .filter((r) => r.competitionId === c.id && r.date === c.startDate && r.startTime)
     .map((r) => r.startTime)
     .sort();
-  return toDateTime(c.startDate, starts[0] || c.startTime || '09:00');
+  return toDateTime(c.startDate, starts[0] || c.startTime || '00:00');
 }
 
 /** Countdown parts from now to target Date. */
@@ -323,7 +369,7 @@ export function buildTimeline(state) {
   const items = [];
   for (const c of state.competitions) {
     if ((c.priority === 'main' || c.priority === 'important') && competitionEnd(c) <= today()) {
-      const res = state.results.filter((r) => r.competitionId === c.id && r.timeMs);
+      const res = state.results.filter((r) => r.competitionId === c.id && r.timeMs && !r.dq);
       const medals = res.filter((r) => Number(r.place) >= 1 && Number(r.place) <= 3).length;
       items.push({
         id: `auto_c_${c.id}`,
@@ -331,7 +377,7 @@ export function buildTimeline(state) {
         type: 'competition',
         date: c.startDate,
         title: c.name,
-        description: [c.city, res.length ? `${res.length} ${res.length === 1 ? 'start' : 'starty'}` : '', medals ? `${medals}× podium` : ''].filter(Boolean).join(' · '),
+        description: [c.city, res.length ? `${res.length} ${plural(res.length, ['start', 'starty', 'startów'])}` : '', medals ? `${medals}× podium` : ''].filter(Boolean).join(' · '),
         link: `#/zawody/${c.id}`,
       });
     }
@@ -348,7 +394,7 @@ export function buildTimeline(state) {
       date: r.date,
       title: `Rekord życiowy: ${eventName(ev)} (${r.pool} m)`,
       description: `${formatSwimTime(r.timeMs)}${a.improvementMs ? ` · poprawa o ${formatSwimTime(a.improvementMs)} s` : ' · pierwszy wynik'}`,
-      link: `#/wyniki/${r.eventId}`,
+      link: `#/wyniki/${r.eventId}?pool=${r.pool}`,
     });
   }
   for (const g of state.goals) {
@@ -365,7 +411,8 @@ export function buildTimeline(state) {
         type: 'season',
         date: s.endDate,
         title: `Zakończony sezon: ${s.name}`,
-        description: tt.sessions ? `${tt.sessions} treningów · ${formatDistance(tt.distance, { forceKm: true })}${s.notes ? ` · ${s.notes}` : ''}` : s.notes || '',
+        link: `#/sezon/${s.id}`,
+        description: tt.sessions ? `${tt.sessions} ${plural(tt.sessions, ['trening', 'treningi', 'treningów'])} · ${formatDistance(tt.distance, { forceKm: true })}${s.notes ? ` · ${s.notes}` : ''}` : s.notes || '',
       });
     }
   }

@@ -1,5 +1,6 @@
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
+import { useDeleteRecord } from '../training/actions.js';
 import { Sheet } from '../../components/Sheet.jsx';
 import { FGroup, NumberField, SelectField, TextField, useForm } from '../../components/Form.jsx';
 import { Button } from '../../components/ui.jsx';
@@ -7,7 +8,8 @@ import { DEFAULT_EVENTS, eventName, STROKES } from '../../data/constants.js';
 import { rules } from '../../lib/validation.js';
 
 export function CustomEventEditor({ item, onClose }) {
-  const { state, save, remove } = useStore();
+  const { state, save } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const f = useForm({ distance: String(item?.distance ?? ''), stroke: item?.stroke ?? 'free', name: item?.name ?? '' }, (v) => ({
@@ -35,14 +37,13 @@ export function CustomEventEditor({ item, onClose }) {
   };
 
   const onDelete = async () => {
-    if (used) return ui.toast(`Konkurencja ma ${used} wyników – najpierw je usuń`, { error: true });
-    if (!(await ui.confirm({ title: 'Usunąć konkurencję?' }))) return;
-    remove('customEvents', item.id);
-    onClose();
+    if (used) return ui.toast(`Najpierw usuń wyniki z tej konkurencji (${used})`, { error: true });
+    if (state.profile.mainEventId === item.id || state.goals.some((g) => g.eventId === item.id)) return ui.toast('Ta konkurencja jest używana w profilu lub w celu', { error: true });
+    if (await deleteRecord('customEvents', item.id, { title: 'Usunąć konkurencję?' })) onClose();
   };
 
   return (
-    <Sheet title={isNew ? 'Nowa konkurencja' : 'Konkurencja'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? 'Nowa konkurencja' : 'Konkurencja'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Konkurencja" note={`Podgląd: ${eventName({ distance: Number(v.distance) || 0, stroke: v.stroke, name: v.name.trim() })}`}>
         <NumberField label="Dystans" suffix="m" error={f.errors.distance} {...f.bind('distance')} />
         <SelectField label="Styl" options={STROKES.map((s) => ({ value: s.id, label: s.label }))} {...f.bind('stroke')} />

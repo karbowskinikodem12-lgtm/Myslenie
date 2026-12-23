@@ -5,11 +5,13 @@ import { DateField, FBlock, FGroup, FRow, TextAreaField, TextField, useForm } fr
 import { Segmented, Button, Chip } from '../../components/ui.jsx';
 import { COMPETITION_PRIORITY } from '../../data/constants.js';
 import { rules } from '../../lib/validation.js';
-import { today } from '../../lib/dates.js';
-import { navigate } from '../../router.jsx';
+import { addDays, diffDays, plural, today } from '../../lib/dates.js';
+import { goBack, navigate } from '../../router.jsx';
+import { useDeleteRecord } from '../training/actions.js';
 
 export function CompetitionEditor({ item, defaults = {}, onClose }) {
-  const { save, remove, state } = useStore();
+  const { save, saveMany, state } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const f = useForm(
@@ -36,26 +38,25 @@ export function CompetitionEditor({ item, defaults = {}, onClose }) {
   const onSave = () => {
     if (!f.check()) return false;
     const saved = save('competitions', { ...(item || {}), ...v, name: v.name.trim(), city: v.city.trim(), venue: v.venue.trim(), notes: v.notes.trim(), poolLength: Number(v.poolLength), endDate: v.endDate && v.endDate !== v.startDate ? v.endDate : '' });
-    // Keep the pool length of linked starts in sync.
-    if (item && Number(item.poolLength) !== Number(v.poolLength)) {
-      state.results.filter((r) => r.competitionId === item.id).forEach((r) => save('results', { ...r, pool: Number(v.poolLength) }));
-    }
-    ui.toast(isNew ? 'Dodano zawody' : 'Zapisano');
+    // Linked starts follow the competition: the same pool, moved by the same number of days.
+    const linked = item ? state.results.filter((r) => r.competitionId === item.id) : [];
+    const poolChanged = linked.length > 0 && Number(item.poolLength) !== Number(v.poolLength);
+    const shift = linked.length > 0 ? diffDays(item.startDate, v.startDate) : 0;
+    if (poolChanged || shift) saveMany('results', linked.map((r) => ({ ...r, date: addDays(r.date, shift), ...(poolChanged ? { pool: Number(v.poolLength) } : {}) })));
+    ui.toast(isNew ? 'Dodano zawody' : shift ? `Zapisano, starty przeniesione razem z zawodami (${linked.length})` : 'Zapisano');
     if (isNew) setTimeout(() => navigate(`/zawody/${saved.id}`), 250);
     return true;
   };
 
   const onDelete = async () => {
     const n = state.results.filter((r) => r.competitionId === item.id).length;
-    if (!(await ui.confirm({ title: 'Usunąć zawody?', message: n ? `Usunięte zostaną też ${n} starty i wyniki z tych zawodów.` : 'Tej operacji nie można cofnąć.' }))) return;
-    remove('competitions', item.id);
-    ui.toast('Usunięto zawody');
+    if (!(await deleteRecord('competitions', item.id, { title: 'Usunąć zawody?', message: n ? `Razem z nimi usuniesz ${n} ${plural(n, ['start lub wynik', 'starty i wyniki', 'startów i wyników'])}.` : undefined, done: 'Usunięto zawody' }))) return;
     onClose();
-    navigate('/zawody');
+    goBack('/zawody');
   };
 
   return (
-    <Sheet title={isNew ? 'Nowe zawody' : 'Edytuj zawody'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? 'Nowe zawody' : 'Edytuj zawody'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Zawody">
         <TextField label="Nazwa" placeholder="np. Mistrzostwa Polski Juniorów" error={f.errors.name} autoFocus={isNew} {...f.bind('name')} />
         <TextField label="Miasto" placeholder="np. Lublin" {...f.bind('city')} />

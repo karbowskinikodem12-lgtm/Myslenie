@@ -4,16 +4,19 @@ import { Page } from '../../components/Page.jsx';
 import { Card, EmptyState, IconButton, List, Row, Button, Pill } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { categoryColor, MISSED_REASONS, MOODS, strokeLabel, STROKES, SWIM_BLOCKS, TRAINING_KINDS } from '../../data/constants.js';
-import { capitalize, formatDate } from '../../lib/dates.js';
-import { formatDistance, formatDuration, formatNumber } from '../../lib/time.js';
-import { blocksDistance } from '../../lib/stats.js';
+import { addDays, capitalize, formatDate, today } from '../../lib/dates.js';
+import { formatDistance, formatDuration, formatNumber, formatSwimTime } from '../../lib/time.js';
+import { blocksDistance, strokeDistances, swimDistance } from '../../lib/stats.js';
+import { StackBar } from '../../components/Charts.jsx';
+import { freshCopy } from '../../data/trainingOps.js';
+import { useDeleteTraining } from './actions.js';
 import { CategoryIcon, StatusPill, trainingCategory, trainingSubLabel, trainingTitle } from '../shared.jsx';
-import { uid } from '../../lib/id.js';
-import { navigate } from '../../router.jsx';
+import { goBack, navigate } from '../../router.jsx';
 
 export function TrainingDetail({ id }) {
-  const { state, save, remove } = useStore();
+  const { state, save } = useStore();
   const ui = useUI();
+  const deleteTraining = useDeleteTraining();
   const t = state.trainings.find((x) => x.id === id);
   const back = { href: '#/treningi', label: 'Treningi' };
 
@@ -32,31 +35,27 @@ export function TrainingDetail({ id }) {
   const original = t.postponedFrom ? state.trainings.find((x) => x.id === t.postponedFrom) : null;
 
   const onDelete = async () => {
-    if (!(await ui.confirm({ title: 'Usunąć trening?', message: 'Tej operacji nie można cofnąć.' }))) return;
-    remove('trainings', t.id);
-    ui.toast('Usunięto trening');
-    navigate('/treningi');
+    if (await deleteTraining(t)) goBack('/treningi');
   };
+  const canMove = t.status === 'planned' || t.status === 'missed';
 
   const more = () =>
     ui.actions({
       title: trainingTitle(t),
       actions: [
         { label: 'Edytuj', onClick: () => ui.openEditor('training', { item: t }) },
+        { label: 'Zmień termin', onClick: () => ui.openEditor('reschedule', { item: t }) },
         { label: 'Zmień status', onClick: () => ui.openEditor('status', { item: t }) },
         {
-          label: 'Duplikuj (jako zaplanowany)',
+          label: 'Duplikuj plan',
           onClick: () => {
-            const copy = save('trainings', { ...t, id: uid('tra'), status: 'planned', missedReason: '', statusNote: '', postponedTo: '', postponedFrom: '', milestone: false, createdAt: undefined, swim: t.swim ? { ...t.swim, actualDistance: null } : undefined, mood: null, fatigue: null, quality: null });
+            const copy = save('trainings', freshCopy(t, { date: t.date < today() ? today() : t.date }));
             ui.toast('Utworzono kopię');
             navigate(`/treningi/${copy.id}`);
+            ui.openEditor('reschedule', { item: copy });
           },
         },
-        {
-          label: 'Usuń',
-          destructive: true,
-          onClick: onDelete,
-        },
+        { label: 'Usuń', destructive: true, onClick: onDelete },
       ],
     });
 
@@ -84,19 +83,27 @@ export function TrainingDetail({ id }) {
           </div>
           <div className="metric-grid">
             <Metric label="Czas" value={t.durationMin ? formatDuration(t.durationMin) : '—'} />
-            {t.kind === 'swim' && <Metric label={t.status === 'done' ? 'Dystans' : 'Plan'} value={formatDistance((t.status === 'done' ? distDone : distPlanned) || 0)} sub={t.status === 'done' && distPlanned && distPlanned !== distDone ? `plan ${formatDistance(distPlanned)}` : ''} />}
+            {t.kind === 'swim' && <Metric label={t.status === 'done' ? 'Dystans' : 'Plan'} value={(t.status === 'done' ? distDone : distPlanned) ? formatDistance(t.status === 'done' ? distDone : distPlanned) : '—'} sub={t.status === 'done' && !distDone ? 'uzupełnij dystans' : t.status === 'done' && distPlanned && distPlanned !== distDone ? `plan ${formatDistance(distPlanned)}` : ''} />}
             <Metric label="Kalorie" value={t.calories ? `${formatNumber(t.calories)} kcal` : '—'} />
             <Metric label="Tętno" value={t.hrAvg ? `${t.hrAvg} bpm` : '—'} sub={t.hrMax ? `maks. ${t.hrMax}` : ''} />
           </div>
         </Card>
 
+        {canMove && (
+          <Button variant="tinted" className="block" icon="CalendarClock" onClick={() => ui.openEditor('reschedule', { item: t })}>
+            Zmień termin
+          </Button>
+        )}
+
         {t.status === 'planned' && (
           <Card style={{ '--i': 1 }}>
-            <div className="t-subhead" style={{ fontWeight: 600, marginBottom: 10 }}>Jak poszło?</div>
+            <div className="t-subhead" style={{ fontWeight: 600, marginBottom: 10 }}>{t.date <= today() ? 'Jak poszło?' : 'Zmiana planów?'}</div>
             <div className="grid-2">
-              <Button variant="tinted" color="var(--green)" icon="Check" onClick={() => ui.openEditor('status', { item: t, initialStatus: 'done' })}>
-                Wykonany
-              </Button>
+              {t.date <= today() && (
+                <Button variant="tinted" color="var(--green)" icon="Check" onClick={() => ui.openEditor('status', { item: t, initialStatus: 'done' })}>
+                  Wykonany
+                </Button>
+              )}
               <Button variant="tinted" color="var(--red)" icon="X" onClick={() => ui.openEditor('status', { item: t, initialStatus: 'missed' })}>
                 Opuszczony
               </Button>
@@ -125,6 +132,8 @@ export function TrainingDetail({ id }) {
             <Row icon="History" iconColor="var(--orange)" title="Przełożony z" value={formatDate(original.date, 'medium')} href={`#/treningi/${original.id}`} />
           </List>
         )}
+
+        {t.status === 'done' && <SessionSummary t={t} />}
 
         {(t.mood || t.fatigue || t.quality || t.notes || t.techniqueNotes) && (
           <Card style={{ '--i': 2 }}>
@@ -167,6 +176,59 @@ export function TrainingDetail({ id }) {
     </Page>
   );
 }
+
+/** Figures derived from this session, set against the athlete's own last 30 days. */
+function SessionSummary({ t }) {
+  const { state } = useStore();
+  const min = Number(t.durationMin) || 0;
+  const dist = swimDistance(t);
+  const strokes = strokeDistances(t.swim?.blocks);
+  const written = strokes.reduce((s, [, m]) => s + m, 0);
+  const recent = state.trainings.filter((x) => x.id !== t.id && x.kind === t.kind && x.status === 'done' && x.date < t.date && x.date >= addDays(t.date, -30));
+  const avg = (get) => {
+    const xs = recent.map(get).filter((x) => x > 0);
+    return xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  const vs = (value, mean) => (value && mean ? `${value >= mean ? '+' : '−'}${Math.abs(Math.round(((value - mean) / mean) * 100))}%` : '');
+  const items = [
+    dist && min && ['Średnio na 100 m', formatSwimTime(((min * 60) / dist) * 100 * 1000).replace(/\.\d+$/, ''), 'cały czas, z przerwami'],
+    dist && ['Dystans wobec 30 dni', vs(dist, avg(swimDistance)) || '—', avg(swimDistance) ? `średnio ${formatDistance(Math.round(avg(swimDistance)))}` : 'za mało danych'],
+    min && ['Czas wobec 30 dni', vs(min, avg((x) => Number(x.durationMin))) || '—', avg((x) => Number(x.durationMin)) ? `średnio ${formatDuration(avg((x) => Number(x.durationMin)))}` : 'za mało danych'],
+    t.calories && min && ['Kalorie na godzinę', `${formatNumber((t.calories / min) * 60)} kcal`, 'z wpisanych danych'],
+    t.swim?.plannedDistance && dist && ['Realizacja planu', `${Math.round((dist / t.swim.plannedDistance) * 100)}%`, `plan ${formatDistance(t.swim.plannedDistance)}`],
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <Card>
+      <div className="card-head">
+        <span className="label">
+          <Icon name="Gauge" size={17} /> Podsumowanie jednostki
+        </span>
+      </div>
+      <div className="metric-grid">
+        {items.map(([label, value, sub]) => (
+          <Metric key={label} label={label} value={value} sub={sub} />
+        ))}
+      </div>
+      {strokes.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <div className="t-footnote muted" style={{ marginBottom: 6 }}>Rozpisane serie według stylu</div>
+          <StackBar parts={strokes.map(([id, m], i) => ({ label: strokeLabel(id), value: m, color: STROKE_COLORS[i % STROKE_COLORS.length] }))} />
+          <div className="legend" style={{ marginTop: 8 }}>
+            {strokes.map(([id, m], i) => (
+              <span key={id}>
+                <i className="dot" style={{ '--c': STROKE_COLORS[i % STROKE_COLORS.length] }} />
+                {strokeLabel(id)} {formatDistance(m)} ({Math.round((m / written) * 100)}%)
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const STROKE_COLORS = ['var(--blue)', 'var(--orange)', 'var(--green)', 'var(--purple)', 'var(--pink)', 'var(--teal)', 'var(--indigo)', 'var(--gray)'];
 
 function Metric({ label, value, sub }) {
   return (

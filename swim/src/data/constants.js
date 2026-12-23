@@ -95,6 +95,7 @@ export const CALENDAR_CATEGORIES = [
   { id: 'recovery', label: 'Regeneracja', color: 'var(--cat-recovery)' },
   { id: 'competition', label: 'Zawody', color: 'var(--cat-competition)' },
   { id: 'rest', label: 'Odpoczynek', color: 'var(--cat-rest)' },
+  { id: 'other', label: 'Inne', color: 'var(--cat-other)' },
 ];
 export const categoryColor = (id) => CALENDAR_CATEGORIES.find((c) => c.id === id)?.color ?? 'var(--gray)';
 

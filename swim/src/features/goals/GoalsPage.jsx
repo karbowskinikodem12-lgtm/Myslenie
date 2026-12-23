@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
-import { Card, Chip, EmptyState, IconButton, Pill, ProgressBar } from '../../components/ui.jsx';
+import { Card, Chip, EmptyState, IconButton, Notice, Pill, ProgressBar } from '../../components/ui.jsx';
 import { Donut } from '../../components/Charts.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { GOAL_STATUS, GOAL_TYPES } from '../../data/constants.js';
@@ -19,11 +19,13 @@ export function deadlineLabel(g) {
 }
 
 export function GoalsPage() {
-  const { state } = useStore();
+  const { state, save } = useStore();
   const ui = useUI();
   const [type, setType] = useState('all');
   const [status, setStatus] = useState('open');
   const main = mainGoal(state);
+  // Attendance is judged at the end of a season, so it is not announced early.
+  const reached = state.goals.filter((g) => g.status === 'active' && ['time', 'monthDistance', 'monthSessions'].includes(g.metric) && goalProgress(g, state).pct >= 1);
 
   const goals = useMemo(
     () =>
@@ -44,6 +46,10 @@ export function GoalsPage() {
             <EmptyState icon="Target" color="var(--green)" title="Ustal główny cel sezonu" text="Np. poprawa rekordu życiowego na 200 m motylkowym. Cel pojawi się na pulpicie." action="Dodaj główny cel" onAction={() => ui.openEditor('goal', { defaults: { type: 'season' } })} />
           </Card>
         )}
+
+        {reached.map((g) => (
+          <Notice key={g.id} icon="PartyPopper" color="var(--green)" title="Cel osiągnięty" text={g.title} action="Oznacz" onAction={() => { save('goals', { ...g, status: 'achieved', achievedAt: today() }); ui.toast('Gratulacje! Cel osiągnięty', { icon: 'PartyPopper' }); }} />
+        ))}
 
         <div className="grid-2" style={{ '--i': 1 }}>
           <div className="stat-tile">
