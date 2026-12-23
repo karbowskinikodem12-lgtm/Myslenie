@@ -53,11 +53,10 @@ export function ResultsPage() {
           )}
         </a>
 
-        {totalResults > 0 && (
-          <List>
-            <Row icon="Zap" iconColor="var(--pink)" title="Historia rekordów życiowych" subtitle="Wszystkie konkurencje, chronologicznie" href="#/rekordy" />
-          </List>
-        )}
+        <List>
+          {totalResults > 0 && <Row icon="Zap" iconColor="var(--pink)" title="Historia rekordów życiowych" subtitle="Wszystkie konkurencje, chronologicznie" href="#/rekordy" />}
+          <Row icon="ListPlus" iconColor="var(--blue)" title="Import ze SwimRankings" subtitle="Wklej swój profil zamiast przepisywać czasy" onClick={() => ui.openEditor('importResults')} />
+        </List>
         {totalResults === 0 && (
           <Card>
             <EmptyState icon="Timer" color="var(--pink)" title="Baza wyników jest pusta" text="Dodaj wyniki z zawodów i sprawdzianów. Rekordy życiowe wyliczą się automatycznie – osobno dla basenu 25 m i 50 m." action="Dodaj wynik" onAction={() => ui.openEditor('result', { defaults: { pool } })} />

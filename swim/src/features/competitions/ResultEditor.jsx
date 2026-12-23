@@ -109,7 +109,7 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
       <FGroup title="Start">
         <DateField label="Data" error={f.errors.date} {...f.bind('date')} />
         <DateField label="Godzina startu" type="time" error={f.errors.startTime} {...f.bind('startTime')} />
-        <SelectField label="Runda" options={ROUNDS.map((r) => ({ value: r.id, label: r.label }))} {...f.bind('round')} />
+        <SelectField label="Runda" options={[...(item?.round === '' ? [{ value: '', label: 'Nie podano' }] : []), ...ROUNDS.map((r) => ({ value: r.id, label: r.label }))]} {...f.bind('round')} />
       </FGroup>
       {comp && (v.date < comp.startDate || v.date > competitionEnd(comp)) ? (
         <div className="fgroup-note" style={{ color: 'var(--red)' }}>Data jest poza terminem zawodów ({formatDate(comp.startDate, 'short')} – {formatDate(competitionEnd(comp), 'short')}).</div>

@@ -1525,3 +1525,16 @@ a.lrow:active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.steps {
+  margin: 6px 4px 18px;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.steps li + li {
+  margin-top: 8px;
+}
+.steps a {
+  color: var(--blue);
+}

@@ -149,7 +149,7 @@ const scenarios = {
     const file = `${require('os').tmpdir()}/swim-e2e-${process.pid}.json`;
     fs.writeFileSync(file, JSON.stringify({ app: 'swim-elite-pro', ...base({ trainings: [done('nowy', -1)] }) }));
     await p.locator('input[type=file]').setInputFiles(file);
-    await p.locator('.action-sheet').getByRole('button', { name: 'Scal z obecnymi danymi' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Scal z obecnymi danymi', exact: true }).click();
     await p.waitForTimeout(700);
     fs.unlinkSync(file);
     ok((await get()).trainings.map((t) => t.id).sort().join() === 'nowy,stary', 'file merged with current data');
@@ -220,6 +220,64 @@ const scenarios = {
     await p.locator('.sheet').getByRole('button', { name: 'Dodaj', exact: true }).click();
     await p.waitForTimeout(500);
     ok((await get()).events.filter((e) => e.title === 'Fizjo').length === 4, 'event repeated weekly');
+  },
+  seed_import: base({ results: [{ id: 'old', eventId: '50free', pool: 50, date: '2024-03-14', timeMs: 24510 }, { id: 'start', eventId: '100free', pool: 50, date: '2024-03-15', startTime: '10:00', round: 'final', timeMs: null }] }),
+  async 'import from SwimRankings: paste, choose, add, undo'({ p, go, get, ok }) {
+    const paste = (html, text) => p.getByLabel('Skopiowana strona').evaluate((el, [h, t]) => {
+      const d = new DataTransfer();
+      if (h) d.setData('text/html', h);
+      d.setData('text/plain', t);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+    }, [html, text]);
+    const tr = (event, course, time, date, city, meet) => `<tr class="athleteBest0"><td class="event"><a href="?x">${event}</a></td><td class="course">${course}</td><td class="time"><a href="?id=1">${time}</a></td><td class="code">600</td><td class="date">${date}</td><td class="city"><a href="?m" title="${meet}">${city}</a></td></tr>`;
+    // Menu, nested layout tables and tooltips, like on the site.
+    const html = `<select><option>50m Freestyle</option><option>100m Freestyle</option></select><table><tr><td><table class="athleteBest"><tr><th>Event</th><th>Course</th><th>Time</th><th>Pts.</th><th>Date</th><th>City</th></tr>${tr('50m Freestyle', '50m', '24.51', '14&nbsp;Mar&nbsp;2024', 'Lublin', 'Grand Prix')}${tr('100m Freestyle', '50m', '54.10', '15&nbsp;Mar&nbsp;2024', 'Lublin', 'Grand Prix')}${tr('200m Butterfly', '25m', '2:01.30', '30&nbsp;Nov&nbsp;2023', 'Łódź', 'MP Juniorów')}${tr('50m Backstroke', '25m', '27.40', '1&nbsp;Dec&nbsp;2023', 'Łódź', 'MP Juniorów')}</table></td></tr></table><img src=x onerror="document.title='hacked'">`;
+    await go('/wyniki');
+    const open = () => p.getByText('Import ze SwimRankings').click();
+    await open();
+    await paste('', 'to nie są wyniki');
+    ok(await p.getByText('Nie znaleziono wyników').isVisible(), 'other text is refused');
+    await paste(html, 'tekst');
+    ok(await p.getByText('Znaleziono 4 wyniki. Już zapisane: 1.').isVisible() && await p.getByText('uzupełni zaplanowany start').isVisible(), 'found, with the saved one recognised');
+    ok((await get()).results.length === 2, 'nothing saved before the confirmation');
+    await p.locator('.sheet').getByRole('button', { name: /50 m grzbietowym/ }).click();
+    await p.getByRole('button', { name: 'Dodaj 2', exact: true }).click();
+    await p.waitForTimeout(500);
+    let s = await get();
+    const fly = s.results.find((r) => r.eventId === '200fly');
+    ok(s.results.length === 3 && fly.timeMs === 121300 && fly.pool === 25 && fly.competitionName === 'MP Juniorów, Łódź', 'new result with the meet name');
+    ok(s.results.find((r) => r.id === 'start').timeMs === 54100 && s.customEvents.length === 0, 'start filled in, skipped one left out');
+    await p.getByRole('button', { name: 'Cofnij' }).click();
+    await p.waitForTimeout(400);
+    s = await get();
+    ok(s.results.length === 2 && s.results.find((r) => r.id === 'start').timeMs === null, 'undo');
+    await open();
+    await paste(html, 'tekst');
+    await p.getByRole('button', { name: 'Dodaj 3', exact: true }).click();
+    await p.waitForTimeout(500);
+    s = await get();
+    ok(s.results.length === 4 && s.customEvents[0]?.id === '50back', 'missing event added');
+    await open();
+    await paste(html, 'tekst');
+    ok(await p.getByText('Wszystko już masz').isVisible() && await p.getByRole('button', { name: 'Dodaj', exact: true }).isDisabled(), 'pasted again: nothing to add');
+    await p.getByRole('button', { name: 'Wklej inną stronę' }).click();
+    await paste('', '1:59.00\t700\t1 Mar 2025\tGdynia');
+    await p.getByLabel('Konkurencja').selectOption('200fly');
+    await p.locator('.sheet').getByRole('button', { name: '50 m', exact: true }).click();
+    await p.getByRole('button', { name: 'Dodaj 1', exact: true }).click();
+    await p.waitForTimeout(500);
+    ok((await get()).results.some((r) => r.timeMs === 119000 && r.eventId === '200fly' && r.pool === 50), 'missing event and pool chosen by hand');
+    ok((await p.title()) !== 'hacked', 'code in the pasted page does not run');
+  },
+  seed_resultsFile: base({ schemaVersion: 3, profile: { firstName: 'Ola', birthDate: '2010-05-05' } }),
+  async 'restore of a results-only file asks first and keeps the profile'({ p, go, get, ok }) {
+    await go('/ustawienia');
+    const file = { app: 'swim-elite-pro', schemaVersion: 3, trainings: [], results: [{ id: 'res_x', eventId: '100breast', pool: 25, date: '2026-01-02', timeMs: 75000 }] };
+    await p.locator('input[type=file]').setInputFiles({ name: 'w.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await p.getByRole('button', { name: 'Scal z obecnymi danymi', exact: true }).click();
+    await p.waitForTimeout(600);
+    const s = await get();
+    ok(s.results.length === 1 && s.profile.firstName === 'Ola' && s.profile.birthDate === '2010-05-05' && s.seasons.length === 1, 'result added, profile and season unchanged');
   },
   seed_screens: base({ trainings: Array.from({ length: 90 }, (_, i) => done('t' + i, -i * 2, 3000 + i * 10, { title: 'Bardzo długa nazwa jednostki treningowej z wieloma szczegółami' })), results: [{ id: 'r1', eventId: '200fly', pool: 50, date: iso(-100), timeMs: 130000, competitionId: '' }, { id: 'r2', eventId: '200fly', pool: 50, date: iso(-20), timeMs: 128500, competitionId: '' }] }),
   async 'every screen opens, no overflow, no errors'({ p, go, ok }) {

@@ -164,7 +164,8 @@ export function mergeStates(current, incoming) {
     }
     out[c] = [...byId.values()];
   }
-  if (!a.profile.firstName) out.profile = b.profile;
+  // A file without a profile (e.g. results only) must not blank out the one here.
+  if (!a.profile.firstName && b.profile.firstName) out.profile = b.profile;
   out.meta = { ...a.meta, updatedAt: new Date().toISOString() };
   return normalizeState(out);
 }
