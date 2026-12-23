@@ -19,6 +19,7 @@ import { AttendancePage } from './features/attendance/AttendancePage.jsx';
 import { CompetitionsPage } from './features/competitions/CompetitionsPage.jsx';
 import { CompetitionDetail } from './features/competitions/CompetitionDetail.jsx';
 import { CompetitionEditor } from './features/competitions/CompetitionEditor.jsx';
+import { ImportSheet } from './features/results/ImportSheet.jsx';
 import { ResultEditor } from './features/competitions/ResultEditor.jsx';
 import { ResultsPage } from './features/results/ResultsPage.jsx';
 import { EventDetail } from './features/results/EventDetail.jsx';
@@ -57,6 +58,7 @@ const EDITORS = {
   event: EventEditor,
   competition: CompetitionEditor,
   result: ResultEditor,
+  importResults: ImportSheet,
   customEvent: CustomEventEditor,
   goal: GoalEditor,
   timeline: TimelineEditor,

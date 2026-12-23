@@ -153,6 +153,10 @@ export function SettingsPage() {
           <Row icon="Bell" iconColor="var(--red)" title="Przypomnienia" subtitle="Treningi, zawody, cele, dziennik" href="#/przypomnienia" />
         </List>
 
+        <List header="Import wyników" style={{ '--i': 2 }}>
+          <Row icon="ListPlus" iconColor="var(--blue)" title="Import ze SwimRankings" onClick={() => ui.openEditor('importResults')} />
+        </List>
+
         <List header="Eksport danych" footer="Kopia JSON zawiera wszystkie dane i można ją przywrócić. Pliki CSV otworzysz w Excelu lub Numbers." style={{ '--i': 2 }}>
           <Row icon="FileJson" iconColor="var(--blue)" title="Kopia zapasowa (JSON)" onClick={() => { exportJSON(state); ui.toast('Pobrano kopię zapasową'); }} />
           <Row icon="FileSpreadsheet" iconColor="var(--green)" title="Treningi (CSV)" onClick={() => download(`swim-elite-treningi-${today()}.csv`, trainingsCSV(state), 'text/csv')} />
@@ -212,7 +216,7 @@ export function SettingsPage() {
             <Icon name="Waves" size={18} stroke={2.4} />
           </div>
           <b>Swim Elite Pro</b>
-          <div className="t-footnote muted">Wersja 1.3 · Twoje dane zostają na tym urządzeniu</div>
+          <div className="t-footnote muted">Wersja 1.4 · Twoje dane zostają na tym urządzeniu</div>
         </div>
       </div>
     </Page>
