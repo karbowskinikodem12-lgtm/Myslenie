@@ -1,19 +1,29 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Sheet } from '../../components/Sheet.jsx';
-import { DateField, FBlock, FGroup, FRow, NumberField, ScaleField, SelectField, SwitchField, TextAreaField, TextField, useForm, Stepper } from '../../components/Form.jsx';
+import { DateField, FBlock, FGroup, FRow, NumberField, ScaleField, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Chip, Segmented, Button } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import { DRY_CATEGORIES, MISSED_REASONS, MOODS, RECOVERY_CATEGORIES, SET_STROKES, STROKES, SWIM_BLOCKS, TRAINING_STATUS } from '../../data/constants.js';
+import { DRY_CATEGORIES, MOODS, RECOVERY_CATEGORIES, SET_STROKES, STROKES, SWIM_BLOCKS } from '../../data/constants.js';
 import { rules, toNumber } from '../../lib/validation.js';
-import { addDays, today } from '../../lib/dates.js';
+import { addDays, formatDate, parseDate, today, WEEKDAY_SHORT } from '../../lib/dates.js';
 import { blocksDistance } from '../../lib/stats.js';
 import { formatDistance } from '../../lib/time.js';
 import { uid } from '../../lib/id.js';
-import { navigate } from '../../router.jsx';
+import { goBack } from '../../router.jsx';
+import { applyToSeries, completedSwim, freshCopy, MAX_REPEATS, postponeEffects, repeatDates } from '../../data/trainingOps.js';
+import { StatusFields, statusNote, statusRecord, statusRules, statusValues } from './StatusFields.jsx';
+import { trainingsWord, useDeleteTraining, useSeriesScope } from './actions.js';
 
 const str = (v) => (v == null ? '' : String(v));
+
+const KIND_DEFAULTS = { swim: { time: '17:00', durationMin: '90' }, dry: { time: '', durationMin: '60' }, recovery: { time: '', durationMin: '60' } };
+const weekdayOf = (iso) => (parseDate(iso) ? (parseDate(iso).getDay() + 6) % 7 : 0);
+
+/** True when something that belongs to the plan changed (not only the status or the journal). */
+const planOf = (t) => JSON.stringify([t.title, t.date, t.time, Number(t.durationMin) || 0, t.swim && { ...t.swim, actualDistance: null }, t.dry, t.recovery]);
+const planChanged = (a, b) => planOf(a) !== planOf(b);
 
 function toForm(t, defaults) {
   const kind = t?.kind ?? defaults.kind ?? 'swim';
@@ -21,14 +31,10 @@ function toForm(t, defaults) {
     kind,
     title: t?.title ?? '',
     date: t?.date ?? defaults.date ?? today(),
-    time: t?.time ?? defaults.time ?? (kind === 'swim' ? '17:00' : ''),
-    durationMin: str(t?.durationMin ?? defaults.durationMin ?? (kind === 'swim' ? 90 : 60)),
+    time: t?.time ?? defaults.time ?? KIND_DEFAULTS[kind].time,
+    durationMin: str(t?.durationMin ?? (t ? '' : defaults.durationMin ?? KIND_DEFAULTS[kind].durationMin)),
     status: t?.status ?? defaults.status ?? 'planned',
-    missedReason: t?.missedReason ?? '',
-    statusNote: t?.statusNote ?? '',
-    postponedTo: t?.postponedTo ?? '',
-    postponedTime: t?.postponedTime ?? t?.time ?? '',
-    createReplacement: !t,
+    ...statusValues(t),
     pool: t?.swim?.pool ?? defaults.pool ?? '',
     poolLength: t?.swim?.poolLength ?? defaults.poolLength ?? 25,
     plannedDistance: str(t?.swim?.plannedDistance),
@@ -49,33 +55,41 @@ function toForm(t, defaults) {
     techniqueNotes: t?.techniqueNotes ?? '',
     milestone: !!t?.milestone,
     milestoneTitle: t?.milestoneTitle ?? '',
-    repeatWeeks: 0,
+    repeat: 'no',
+    repeatDays: [weekdayOf(t?.date ?? defaults.date ?? today())],
+    repeatUntil: addDays(t?.date ?? defaults.date ?? today(), 8 * 7),
   };
 }
 
 const schema = (v) => ({
   date: [rules.required('Podaj datę'), rules.date()],
   time: [rules.time()],
-  durationMin: [rules.number({ min: 0, max: 600 })],
+  durationMin: [rules.number({ min: 0, max: 600, integer: true })],
   plannedDistance: [rules.number({ min: 0, max: 30000, integer: true }, 'Dystans 0–30 000 m')],
   actualDistance: [rules.number({ min: 0, max: 30000, integer: true }, 'Dystans 0–30 000 m')],
   calories: [rules.number({ min: 0, max: 6000, integer: true })],
   hrAvg: [rules.number({ min: 30, max: 230, integer: true }, 'Tętno 30–230')],
   hrMax: [rules.number({ min: 30, max: 240, integer: true }, 'Tętno 30–240'), (x) => (x && v.hrAvg && Number(x) < Number(v.hrAvg) ? 'Tętno maks. nie może być niższe od średniego' : '')],
-  missedReason: v.status === 'missed' ? [rules.required('Wybierz powód nieobecności')] : [],
-  postponedTo: v.status === 'postponed' ? [rules.required('Podaj nowy termin'), rules.date()] : [],
-  postponedTime: [rules.time()],
+  ...statusRules(v, v.date),
+  repeatUntil: v.repeat === 'no' ? [] : [rules.required('Podaj datę końca'), rules.date(), (x) => (x && x <= v.date ? 'Koniec musi być po dacie treningu' : '')],
+  repeatDays: v.repeat === 'no' ? [] : [(d) => (d.length ? '' : 'Wybierz co najmniej jeden dzień')],
 });
 
 export function TrainingEditor({ item, defaults = {}, onClose }) {
-  const { save, saveMany, remove } = useStore();
+  const { state, saveMany, removeMany } = useStore();
   const ui = useUI();
+  const askScope = useSeriesScope();
+  const deleteTraining = useDeleteTraining();
   const isNew = !item;
   const f = useForm(useMemo(() => toForm(item, defaults), [item, defaults]), schema);
   const v = f.values;
   const blocksTotal = blocksDistance(v.blocks);
+  const linked = item && state.trainings.find((t) => t.postponedFrom === item.id);
+  const note = statusNote(v.status, linked?.status === 'planned', item?.status === 'postponed');
+  const repeats = v.repeat === 'no' ? [] : repeatDates({ date: v.date, days: v.repeatDays, everyWeeks: Number(v.repeat), until: v.repeatUntil });
 
-  const build = () => {
+  const [initial] = useState(f.values);
+  const build = (v = f.values) => {
     const base = {
       ...(item || {}),
       kind: v.kind,
@@ -83,11 +97,7 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
       date: v.date,
       time: v.time,
       durationMin: toNumber(v.durationMin),
-      status: v.status,
-      missedReason: v.status === 'missed' ? v.missedReason : '',
-      statusNote: ['missed', 'cancelled', 'postponed'].includes(v.status) ? v.statusNote.trim() : '',
-      postponedTo: v.status === 'postponed' ? v.postponedTo : '',
-      postponedTime: v.status === 'postponed' ? v.postponedTime : '',
+      ...statusRecord(v),
       calories: toNumber(v.calories),
       hrAvg: toNumber(v.hrAvg),
       hrMax: toNumber(v.hrMax),
@@ -106,55 +116,58 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
       base.swim = {
         pool: v.pool.trim(),
         poolLength: Number(v.poolLength),
-        plannedDistance: toNumber(v.plannedDistance),
-        actualDistance: v.status === 'done' ? toNumber(v.actualDistance) ?? toNumber(v.plannedDistance) : toNumber(v.actualDistance),
+        plannedDistance: toNumber(v.plannedDistance) ?? (blocksDistance(v.blocks) || null),
+        actualDistance: toNumber(v.actualDistance),
         strokes: v.strokes,
         blocks: v.blocks,
       };
+    if (v.kind === 'swim' && v.status === 'done') base.swim = completedSwim(base.swim, base.swim.actualDistance);
     if (v.kind === 'dry') base.dry = { category: v.dryCategory, exercises: v.exercises.filter((e) => e.name?.trim()), place: v.place.trim() };
     if (v.kind === 'recovery') base.recovery = { category: v.recoveryCategory, place: v.place.trim() };
     return base;
   };
 
-  const onSave = () => {
+  const onSave = async () => {
     if (!f.check()) {
       ui.toast('Popraw zaznaczone pola', { error: true });
       return false;
     }
-    const t = build();
-    const saved = save('trainings', t);
-    const extra = [];
-    if (isNew && v.repeatWeeks > 0) {
-      for (let i = 1; i <= v.repeatWeeks; i++) {
-        extra.push({ ...t, id: uid('tra'), date: addDays(t.date, 7 * i), status: 'planned', actualDistance: undefined, seriesId: saved.id, mood: null, fatigue: null, quality: null, hrAvg: null, hrMax: null, calories: null, milestone: false, swim: t.swim ? { ...t.swim, actualDistance: null } : undefined });
-      }
+    const t = { ...build(), id: item?.id ?? uid('tra') };
+    if (repeats.length) t.seriesId = t.seriesId || t.id;
+
+    let later = [];
+    if (!isNew && !repeats.length && planChanged(build(initial), t)) {
+      const scope = await askScope(item, 'Zapisać zmiany');
+      if (scope.cancelled) return false;
+      later = applyToSeries(item, t, scope.later);
     }
-    if (v.status === 'postponed' && v.createReplacement && v.postponedTo && (isNew || item.status !== 'postponed')) {
-      extra.push({ ...t, id: uid('tra'), date: v.postponedTo, time: v.postponedTime || t.time, status: 'planned', postponedFrom: saved.id, postponedTo: '', postponedTime: '', statusNote: '', swim: t.swim ? { ...t.swim, actualDistance: null } : undefined });
-    }
-    if (extra.length) saveMany('trainings', extra);
-    ui.toast(isNew ? (extra.length && v.repeatWeeks ? `Dodano ${extra.length + 1} treningów` : 'Dodano trening') : 'Zapisano zmiany');
+    const effects = postponeEffects(state.trainings, item, t, v.createReplacement);
+    saveMany('trainings', [t, ...repeats.map((date) => freshCopy(t, { date, seriesId: t.seriesId })), ...later, ...effects.save]);
+    if (effects.remove.length) removeMany('trainings', effects.remove);
+    ui.toast(repeats.length ? `Dodano ${trainingsWord(repeats.length + (isNew ? 1 : 0))}` : later.length ? `Zmieniono ${trainingsWord(later.length + 1)}` : isNew ? 'Dodano trening' : 'Zapisano zmiany');
     return true;
   };
 
   const onDelete = async () => {
-    const ok = await ui.confirm({ title: 'Usunąć trening?', message: 'Tej operacji nie można cofnąć.' });
-    if (!ok) return;
-    remove('trainings', item.id);
-    ui.toast('Usunięto trening');
+    if (!(await deleteTraining(item))) return;
     onClose();
-    if (location.hash.includes(item.id)) navigate('/treningi');
+    if (location.hash.includes(item.id)) goBack('/treningi');
   };
 
   const title = isNew ? 'Nowy trening' : 'Edytuj trening';
 
   return (
-    <Sheet title={title} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'} wide>
+    <Sheet dirty={f.dirty} title={title} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'} wide>
       {isNew && (
         <Segmented
           size="lg"
           value={v.kind}
-          onChange={(k) => f.setMany({ kind: k, time: v.time || (k === 'swim' ? '17:00' : ''), durationMin: v.durationMin || (k === 'swim' ? '90' : '60') })}
+          onChange={(k) => {
+            // Suggested values follow the kind; anything typed by hand stays.
+            const old = KIND_DEFAULTS[v.kind];
+            const next = KIND_DEFAULTS[k];
+            f.setMany({ kind: k, time: v.time === old.time && !defaults.time ? next.time : v.time, durationMin: v.durationMin === old.durationMin ? next.durationMin : v.durationMin });
+          }}
           options={[
             { value: 'swim', label: 'Woda' },
             { value: 'dry', label: 'Na sucho' },
@@ -176,37 +189,9 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
       </FGroup>
 
       <FGroup title="Status">
-        <FBlock>
-          <div className="chips">
-            {Object.entries(TRAINING_STATUS).map(([id, s]) => (
-              <Chip key={id} on={v.status === id} color={s.color} onClick={() => f.set('status', id)}>
-                {s.label}
-              </Chip>
-            ))}
-          </div>
-        </FBlock>
-        {v.status === 'missed' && (
-          <FBlock label="Powód nieobecności" error={f.errors.missedReason}>
-            <div className="chips">
-              {MISSED_REASONS.map((r) => (
-                <Chip key={r.id} on={v.missedReason === r.id} color="var(--red)" onClick={() => f.set('missedReason', r.id)}>
-                  {r.label}
-                </Chip>
-              ))}
-            </div>
-          </FBlock>
-        )}
-        {v.status === 'postponed' && (
-          <>
-            <DateField label="Nowy termin" error={f.errors.postponedTo} {...f.bind('postponedTo')} />
-            <DateField label="Nowa godzina" type="time" error={f.errors.postponedTime} {...f.bind('postponedTime')} />
-            {(isNew || item.status !== 'postponed') && <SwitchField label="Dodaj trening w nowym terminie" checked={v.createReplacement} onChange={(x) => f.set('createReplacement', x)} />}
-          </>
-        )}
-        {['missed', 'cancelled', 'postponed'].includes(v.status) && <TextField label="Uwagi" placeholder="opcjonalnie" {...f.bind('statusNote')} />}
+        <StatusFields f={f} hasReplacement={!!linked} />
       </FGroup>
-      {v.status === 'cancelled' && <div className="fgroup-note">Trening odwołany przez klub nie obniża Twojej frekwencji.</div>}
-      {v.status === 'missed' && <div className="fgroup-note">Opuszczony trening liczy się do frekwencji, ale nie wymaga nadrabiania.</div>}
+      {note && <div className="fgroup-note">{note}</div>}
 
       {v.kind === 'swim' && <SwimSection f={f} blocksTotal={blocksTotal} />}
       {v.kind === 'dry' && <ExercisesEditor value={v.exercises} onChange={(x) => f.set('exercises', x)} />}
@@ -228,16 +213,9 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
       <FGroup title="Opcje">
         <SwitchField label="Ważne wydarzenie w karierze" sub="Pokaże się na osi czasu w Historii kariery" checked={v.milestone} onChange={(x) => f.set('milestone', x)} />
         {v.milestone && <TextField label="Tytuł na osi czasu" placeholder={v.title || 'np. Pierwsze 10 km'} {...f.bind('milestoneTitle')} />}
-        {isNew && (
-          <FRow label={v.repeatWeeks ? `Powtarzaj przez ${v.repeatWeeks} tyg.` : 'Powtarzaj co tydzień'}>
-            <span className="muted t-footnote num" style={{ minWidth: 20, textAlign: 'right' }}>
-              {v.repeatWeeks || 'nie'}
-            </span>
-            <Stepper value={v.repeatWeeks} onChange={(x) => f.set('repeatWeeks', x)} min={0} max={52} />
-          </FRow>
-        )}
       </FGroup>
-      {isNew && v.repeatWeeks > 0 && <div className="fgroup-note">Zostanie dodanych {v.repeatWeeks} kolejnych treningów w ten sam dzień tygodnia (jako zaplanowane).</div>}
+
+      {!item?.scheduleId && <RepeatSection f={f} dates={repeats} isNew={isNew} />}
 
       {!isNew && (
         <div style={{ marginTop: 26 }}>
@@ -247,6 +225,50 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+function RepeatSection({ f, dates, isNew }) {
+  const v = f.values;
+  const toggle = (d) => f.set('repeatDays', (cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
+  return (
+    <>
+      <FGroup title="Powtarzanie">
+        <FBlock>
+          <Segmented
+            value={v.repeat}
+            onChange={(x) => f.setMany({ repeat: x, ...(v.repeat === 'no' ? { repeatDays: [weekdayOf(v.date)] } : {}) })}
+            options={[
+              { value: 'no', label: 'Nie' },
+              { value: '1', label: 'Co tydzień' },
+              { value: '2', label: 'Co 2 tyg.' },
+            ]}
+            ariaLabel="Powtarzanie"
+          />
+        </FBlock>
+        {v.repeat !== 'no' && (
+          <>
+            <FBlock label="W dni" error={f.errors.repeatDays}>
+              <div className="weekday-pick">
+                {WEEKDAY_SHORT.map((w, d) => (
+                  <button key={w} type="button" className={v.repeatDays.includes(d) ? 'on' : ''} aria-pressed={v.repeatDays.includes(d)} onClick={() => toggle(d)}>
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </FBlock>
+            <DateField label="Do dnia" error={f.errors.repeatUntil} {...f.bind('repeatUntil')} />
+          </>
+        )}
+      </FGroup>
+      {v.repeat !== 'no' && (
+        <div className="fgroup-note">
+          {dates.length
+            ? `${isNew ? 'Oprócz tego treningu powstanie' : 'Powstanie'} ${trainingsWord(dates.length)} (zaplanowane), ostatni ${formatDate(dates.at(-1), 'medium')}.${dates.length === MAX_REPEATS ? ' To maksymalna liczba.' : ''}`
+            : 'W wybranym okresie nie wypada żaden kolejny termin.'}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -271,14 +293,14 @@ function SwimSection({ f, blocksTotal }) {
           </div>
         </FBlock>
       </FGroup>
-      {v.status === 'done' && !v.actualDistance && v.plannedDistance && <div className="fgroup-note">Bez wpisanego dystansu wykonanego przyjmiemy planowany ({formatDistance(Number(v.plannedDistance))}).</div>}
+      {v.status === 'done' && !v.actualDistance && (Number(v.plannedDistance) || blocksTotal) > 0 && <div className="fgroup-note">Bez wpisanego dystansu wykonanego przyjmiemy planowany ({formatDistance(Number(v.plannedDistance) || blocksTotal)}).</div>}
       <BlocksEditor value={v.blocks} onChange={(x) => f.set('blocks', x)} />
       {blocksTotal > 0 && (
         <div className="row between" style={{ padding: '8px 4px 0' }}>
           <span className="t-footnote muted">
             Suma serii: <b className="num" style={{ color: 'var(--label)' }}>{formatDistance(blocksTotal)}</b>
           </span>
-          {Number(v.plannedDistance) !== blocksTotal && (
+          {!!v.plannedDistance && Number(v.plannedDistance) !== blocksTotal && (
             <Button size="sm" variant="tinted" onClick={() => f.set('plannedDistance', String(blocksTotal))}>
               Ustaw jako planowany
             </Button>

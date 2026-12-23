@@ -7,10 +7,32 @@ function lockScroll(on) {
   document.documentElement.style.overflow = openCount > 0 ? 'hidden' : '';
 }
 
+// Open sheets, newest last. Escape is handled only by the one on top.
+const stack = [];
+function useEscape(close) {
+  useEffect(() => {
+    const me = { close };
+    stack.push(me);
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || stack.at(-1) !== me) return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      stack.splice(stack.indexOf(me), 1);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [close]);
+}
+
 /** Hook giving a closing animation before unmount. */
 export function useClosable(onClose, ms = 230) {
   const [closing, setClosing] = useState(false);
+  const started = useRef(false);
   const close = useCallback(() => {
+    if (started.current) return;
+    started.current = true;
     setClosing(true);
     setTimeout(onClose, ms);
   }, [onClose, ms]);
@@ -21,34 +43,38 @@ export function useClosable(onClose, ms = 230) {
  * iOS-style modal sheet: slides up on phones, centred card on larger screens.
  * The top bar follows iOS: Cancel on the left, title, primary action on the right.
  */
-export function Sheet({ title, onClose, onSave, saveLabel = 'Zapisz', saveDisabled, cancelLabel = 'Anuluj', wide, children, footer, hideCancel }) {
+export function Sheet({ title, onClose, onSave, saveLabel = 'Zapisz', saveDisabled, cancelLabel = 'Anuluj', wide, children, footer, hideCancel, dirty }) {
   const [closing, close] = useClosable(onClose);
+  const [asking, setAsking] = useState(false);
+  const busy = useRef(false);
+  const isDirty = useRef(dirty);
+  isDirty.current = dirty;
+  const cancel = useCallback(() => (isDirty.current ? setAsking(true) : close()), [close]);
+  useEscape(cancel);
   const [scrolled, setScrolled] = useState(false);
   const bodyRef = useRef(null);
 
   useEffect(() => {
     lockScroll(true);
-    const onKey = (e) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    return () => {
-      lockScroll(false);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [close]);
+    return () => lockScroll(false);
+  }, []);
 
   const handleSave = async () => {
+    if (busy.current) return;
+    busy.current = true;
     const ok = await onSave?.();
     if (ok !== false) close();
+    else busy.current = false;
   };
 
   return createPortal(
-    <div className={`sheet-backdrop ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`sheet-backdrop ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
       <div className={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-grabber" />
         <div className={`sheet-bar ${scrolled ? 'scrolled' : ''}`}>
           <div className="l">
             {!hideCancel && (
-              <button type="button" className="btn plain" onClick={close}>
+              <button type="button" className="btn plain" onClick={cancel}>
                 {cancelLabel}
               </button>
             )}
@@ -73,23 +99,20 @@ export function Sheet({ title, onClose, onSave, saveLabel = 'Zapisz', saveDisabl
           {footer}
         </div>
       </div>
+      {asking && <ActionSheet title="Odrzucić zmiany?" message="Wpisane dane nie zostały zapisane." actions={[{ label: 'Odrzuć zmiany', destructive: true, onClick: close }]} cancelLabel="Wróć do edycji" onClose={() => setAsking(false)} />}
     </div>,
     document.body,
   );
 }
 
 /** iOS action sheet for confirmations and choices. */
-export function ActionSheet({ title, message, actions, onClose }) {
+export function ActionSheet({ title, message, actions, onClose, cancelLabel = 'Anuluj' }) {
   const [closing, close] = useClosable(onClose, 200);
+  useEscape(close);
   useEffect(() => {
     lockScroll(true);
-    const onKey = (e) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    return () => {
-      lockScroll(false);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [close]);
+    return () => lockScroll(false);
+  }, []);
   return createPortal(
     <div className={`sheet-backdrop ${closing ? 'closing' : ''}`} style={{ zIndex: 110 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="action-sheet" role="alertdialog" aria-label={title} style={closing ? { animation: 'sheet-up .2s var(--ease) reverse both' } : undefined}>
@@ -115,7 +138,7 @@ export function ActionSheet({ title, message, actions, onClose }) {
           ))}
         </div>
         <button type="button" className="cancel" onClick={close}>
-          Anuluj
+          {cancelLabel}
         </button>
       </div>
     </div>,

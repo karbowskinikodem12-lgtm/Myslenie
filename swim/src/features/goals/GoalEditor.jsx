@@ -1,7 +1,8 @@
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
+import { useDeleteRecord } from '../training/actions.js';
 import { Sheet } from '../../components/Sheet.jsx';
-import { DateField, FBlock, FGroup, FRow, NumberField, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
+import { DateField, FBlock, FGroup, FRow, NumberField, SelectField, SwimTimeField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Chip, Segmented, Button } from '../../components/ui.jsx';
 import { eventName, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES } from '../../data/constants.js';
 import { allEvents, currentSeason } from '../../data/schema.js';
@@ -13,7 +14,8 @@ import { today, formatDate } from '../../lib/dates.js';
 const DEFAULT_METRIC = { time: 'time', consistency: 'attendance', monthly: 'monthDistance' };
 
 export function GoalEditor({ item, defaults = {}, onClose }) {
-  const { state, save, remove } = useStore();
+  const { state, save } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const events = allEvents(state);
@@ -89,14 +91,11 @@ export function GoalEditor({ item, defaults = {}, onClose }) {
   };
 
   const onDelete = async () => {
-    if (!(await ui.confirm({ title: 'Usunąć cel?' }))) return;
-    remove('goals', item.id);
-    ui.toast('Usunięto cel');
-    onClose();
+    if (await deleteRecord('goals', item.id, { title: 'Usunąć cel?', done: 'Usunięto cel' })) onClose();
   };
 
   return (
-    <Sheet title={isNew ? 'Nowy cel' : 'Edytuj cel'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? 'Nowy cel' : 'Edytuj cel'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Rodzaj celu">
         <FBlock>
           <div className="chips">
@@ -139,8 +138,8 @@ export function GoalEditor({ item, defaults = {}, onClose }) {
             <FRow label="Basen">
               <Segmented value={Number(v.pool)} onChange={(x) => f.set('pool', x)} options={[{ value: 25, label: '25 m' }, { value: 50, label: '50 m' }]} style={{ width: 150 }} />
             </FRow>
-            <TextField label="Czas docelowy" placeholder="2:05.00" inputMode="decimal" error={f.errors.target} {...f.bind('target')} />
-            <TextField label="Czas wyjściowy" placeholder={pb ? formatSwimTime(pb.timeMs) : 'np. 2:09.50'} inputMode="decimal" error={f.errors.baseline} {...f.bind('baseline')} />
+            <SwimTimeField label="Czas docelowy" placeholder="2:05.00" error={f.errors.target} {...f.bind('target')} />
+            <SwimTimeField hint={false} label="Czas wyjściowy" placeholder={pb ? formatSwimTime(pb.timeMs) : 'np. 2:09.50'} error={f.errors.baseline} {...f.bind('baseline')} />
           </>
         )}
         {v.metric === 'attendance' && (

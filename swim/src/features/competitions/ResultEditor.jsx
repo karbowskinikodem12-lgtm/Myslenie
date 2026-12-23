@@ -1,19 +1,21 @@
 import { useMemo } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
+import { useDeleteRecord } from '../training/actions.js';
 import { Sheet } from '../../components/Sheet.jsx';
-import { DateField, FGroup, FRow, NumberField, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
+import { DateField, FGroup, FRow, NumberField, SelectField, SwimTimeField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Segmented, Button, Notice } from '../../components/ui.jsx';
 import { eventName, ROUNDS } from '../../data/constants.js';
 import { allEvents } from '../../data/schema.js';
 import { rules, toNumber } from '../../lib/validation.js';
 import { formatSwimTime, parseSwimTime } from '../../lib/time.js';
-import { personalBests, resultKey } from '../../lib/stats.js';
+import { competitionEnd, personalBests, resultKey } from '../../lib/stats.js';
 import { today, formatDate } from '../../lib/dates.js';
 
 /** A start at a competition (with or without a time yet) or a standalone result (time trial). */
 export function ResultEditor({ item, defaults = {}, onClose }) {
-  const { state, save, remove } = useStore();
+  const { state, save } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const events = allEvents(state);
@@ -30,7 +32,7 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
       round: item?.round ?? 'heat',
       time: item?.timeMs ? formatSwimTime(item.timeMs) : '',
       place: item?.place != null ? String(item.place) : '',
-      reaction: item?.reaction ?? '',
+      reaction: String(item?.reaction ?? ''),
       dq: !!item?.dq,
       countsForPB: item?.countsForPB !== false,
       notes: item?.notes ?? '',
@@ -39,7 +41,7 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
       eventId: [rules.required('Wybierz konkurencję')],
       date: [rules.required('Podaj datę'), rules.date()],
       startTime: [rules.time()],
-      time: [rules.swimTime(), ...(v.competitionId ? [] : [rules.required('Podaj czas')])],
+      time: [(x) => (x && v.date > today() ? 'Wynik nie może mieć przyszłej daty – zapisz na razie sam start' : ''), rules.swimTime(), ...(v.competitionId ? [] : [rules.required('Podaj czas')])],
       place: [rules.number({ min: 1, max: 999, integer: true })],
     }),
   );
@@ -80,16 +82,13 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
   };
 
   const onDelete = async () => {
-    if (!(await ui.confirm({ title: 'Usunąć ten start / wynik?' }))) return;
-    remove('results', item.id);
-    ui.toast('Usunięto');
-    onClose();
+    if (await deleteRecord('results', item.id, { title: 'Usunąć ten start / wynik?', done: 'Usunięto' })) onClose();
   };
 
   const eventOptions = events.map((e) => ({ value: e.id, label: eventName(e) }));
 
   return (
-    <Sheet title={isNew ? (v.competitionId ? 'Nowy start' : 'Nowy wynik') : 'Edytuj wynik'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? (v.competitionId ? 'Nowy start' : 'Nowy wynik') : 'Edytuj wynik'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Konkurencja">
         <SelectField label="Konkurencja" error={f.errors.eventId} options={eventOptions} {...f.bind('eventId')} />
         <FRow label="Basen">
@@ -112,10 +111,14 @@ export function ResultEditor({ item, defaults = {}, onClose }) {
         <DateField label="Godzina startu" type="time" error={f.errors.startTime} {...f.bind('startTime')} />
         <SelectField label="Runda" options={ROUNDS.map((r) => ({ value: r.id, label: r.label }))} {...f.bind('round')} />
       </FGroup>
-      {comp && comp.endDate && <div className="fgroup-note">Zawody trwają {formatDate(comp.startDate, 'short')} – {formatDate(comp.endDate, 'short')}.</div>}
+      {comp && (v.date < comp.startDate || v.date > competitionEnd(comp)) ? (
+        <div className="fgroup-note" style={{ color: 'var(--red)' }}>Data jest poza terminem zawodów ({formatDate(comp.startDate, 'short')} – {formatDate(competitionEnd(comp), 'short')}).</div>
+      ) : (
+        comp?.endDate && <div className="fgroup-note">Zawody trwają {formatDate(comp.startDate, 'short')} – {formatDate(comp.endDate, 'short')}.</div>
+      )}
 
       <FGroup title="Wynik" note={v.competitionId ? 'Czas możesz dopisać po starcie – na razie zapisz sam start z godziną.' : undefined}>
-        <TextField label="Czas" placeholder="2:05.34" inputMode="decimal" error={f.errors.time} {...f.bind('time')} />
+        <SwimTimeField label="Czas" placeholder="2:05.34" error={f.errors.time} {...f.bind('time')} />
         <NumberField label="Miejsce" placeholder="—" error={f.errors.place} {...f.bind('place')} />
         <TextField label="Reakcja" placeholder="np. 0.68" inputMode="decimal" {...f.bind('reaction')} />
         <SwitchField label="Dyskwalifikacja (DSQ)" checked={v.dq} onChange={(x) => f.set('dq', x)} />

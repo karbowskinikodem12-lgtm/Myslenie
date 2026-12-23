@@ -5,7 +5,7 @@ import { Page } from '../../components/Page.jsx';
 import { Card, Chip, EmptyState, IconButton, List, StatTile, Pill } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Countdown } from '../../components/Countdown.jsx';
-import { annotatePB, competitionStartDateTime, pastCompetitions, upcomingCompetitions } from '../../lib/stats.js';
+import { annotatePB, competitionStartDateTime, hasStartTime, pastCompetitions, upcomingCompetitions } from '../../lib/stats.js';
 import { currentSeason } from '../../data/schema.js';
 import { formatDate, isBetween } from '../../lib/dates.js';
 import { CompetitionRow, priorityLabel } from '../shared.jsx';
@@ -23,7 +23,7 @@ export function CompetitionsPage() {
   const seasonStats = useMemo(() => {
     const inSeason = state.competitions.filter((c) => isBetween(c.startDate, season.startDate, season.endDate));
     const ids = new Set(inSeason.map((c) => c.id));
-    const res = state.results.filter((r) => ids.has(r.competitionId) && r.timeMs);
+    const res = state.results.filter((r) => ids.has(r.competitionId) && r.timeMs && !r.dq);
     const ann = annotatePB(state.results);
     return {
       count: inSeason.length,
@@ -53,7 +53,7 @@ export function CompetitionsPage() {
               {[formatDate(next.startDate, 'full'), next.city, next.venue, next.poolLength ? `basen ${next.poolLength} m` : ''].filter(Boolean).join(' · ')}
             </div>
             <div style={{ position: 'relative', zIndex: 1 }}>
-              <Countdown target={competitionStartDateTime(next, state.results)} />
+              <Countdown target={competitionStartDateTime(next, state.results)} daysOnly={!hasStartTime(next, state.results)} />
             </div>
           </a>
         ) : (
@@ -75,7 +75,7 @@ export function CompetitionsPage() {
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <Countdown plain target={competitionStartDateTime(mainUpcoming, state.results)} />
+              <Countdown plain target={competitionStartDateTime(mainUpcoming, state.results)} daysOnly={!hasStartTime(mainUpcoming, state.results)} />
             </div>
           </a>
         )}

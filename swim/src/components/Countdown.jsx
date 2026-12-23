@@ -12,10 +12,21 @@ export function useNow(intervalMs = 1000) {
 }
 
 /** Live days / hours / minutes / seconds to a Date. */
-export function Countdown({ target, plain }) {
+export function Countdown({ target, plain, daysOnly }) {
   const now = useNow(1000);
   const c = countdown(target, now);
   if (c.total <= 0) return <div className="t-headline">Start już trwa – powodzenia!</div>;
+  if (daysOnly) {
+    const days = Math.ceil(c.total / 86400000);
+    return (
+      <div className={`countdown ${plain ? 'plain' : ''}`}>
+        <div className="cell wide">
+          <b>{days}</b>
+          <span>{plural(days, ['dzień', 'dni', 'dni'])} · dodaj godzinę startu, aby odliczać dokładnie</span>
+        </div>
+      </div>
+    );
+  }
   const cells = [
     [c.days, plural(c.days, ['dzień', 'dni', 'dni'])],
     [c.hours, 'godz.'],

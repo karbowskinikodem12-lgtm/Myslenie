@@ -7,8 +7,8 @@ import { LineChart } from '../../components/Charts.jsx';
 import { useRoute, setQuery } from '../../router.jsx';
 import { allEvents, currentSeason } from '../../data/schema.js';
 import { eventName, roundLabel } from '../../data/constants.js';
-import { annotatePB, resultsFor } from '../../lib/stats.js';
-import { formatDate, isBetween, parseDate } from '../../lib/dates.js';
+import { annotatePB, bestOf, resultsFor } from '../../lib/stats.js';
+import { formatDate, isBetween, parseDate, plural, toISODate } from '../../lib/dates.js';
 import { formatSwimTime, formatDelta } from '../../lib/time.js';
 
 export function EventDetail({ eventId }) {
@@ -34,10 +34,10 @@ export function EventDetail({ eventId }) {
   const pbList = list.filter((r) => ann.get(r.id)?.isPB);
   const pb = pbList.at(-1);
   const seasonList = list.filter((r) => isBetween(r.date, season.startDate, season.endDate));
-  const sb = seasonList.reduce((b, r) => (!b || r.timeMs < b.timeMs ? r : b), null);
+  const sb = bestOf(seasonList);
   const goal = state.goals.find((g) => g.metric === 'time' && g.eventId === eventId && Number(g.pool || 50) === pool && g.status === 'active');
   const compName = (r) => state.competitions.find((c) => c.id === r.competitionId)?.name || r.competitionName || 'Sprawdzian';
-  const seasonFirst = seasonList[0];
+  const seasonFirst = seasonList.find((r) => r.countsForPB !== false);
 
   return (
     <Page title={eventName(ev)} eyebrow={`Basen ${pool} m`} back={back} actions={<IconButton icon="Plus" variant="solid" label="Dodaj wynik" onClick={() => ui.openEditor('result', { defaults: { eventId, pool } })} />}>
@@ -47,7 +47,7 @@ export function EventDetail({ eventId }) {
           <StatTile icon="Zap" color="var(--pink)" label="Rekord życiowy" value={pb ? formatSwimTime(pb.timeMs) : '—'} sub={pb ? formatDate(pb.date, 'medium') : 'brak'} />
           <StatTile icon="Calendar" color="var(--blue)" label="Najlepszy w sezonie" value={sb ? formatSwimTime(sb.timeMs) : '—'} sub={season.name} />
           <StatTile icon="TrendingDown" color="var(--green)" label="Postęp w sezonie" value={sb && seasonFirst && seasonList.length > 1 ? formatDelta(sb.timeMs - seasonFirst.timeMs) : '—'} sub="od pierwszego startu" />
-          <StatTile icon="Hash" color="var(--gray)" label="Liczba wyników" value={list.length} sub={`${pbList.length} rekordów`} />
+          <StatTile icon="Hash" color="var(--gray)" label="Liczba wyników" value={list.length} sub={`${pbList.length} ${plural(pbList.length, ['rekord', 'rekordy', 'rekordów'])}`} />
         </div>
 
         <Card style={{ '--i': 2 }}>
@@ -62,7 +62,7 @@ export function EventDetail({ eventId }) {
                 format={(v) => formatSwimTime(v)}
                 target={goal?.targetMs}
                 targetLabel={goal ? `Cel ${formatSwimTime(goal.targetMs)}` : undefined}
-                formatX={(t) => formatDate(new Date(t).toISOString().slice(0, 10), 'medium')}
+                formatX={(t) => formatDate(toISODate(new Date(t)), 'medium')}
                 ariaLabel="Wykres wyników w czasie"
               />
               <div className="legend" style={{ marginTop: 8 }}>

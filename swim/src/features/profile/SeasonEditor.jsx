@@ -4,10 +4,12 @@ import { Sheet } from '../../components/Sheet.jsx';
 import { DateField, FGroup, SelectField, SwitchField, TextAreaField, TextField, useForm } from '../../components/Form.jsx';
 import { Button } from '../../components/ui.jsx';
 import { rules } from '../../lib/validation.js';
-import { addDays, today } from '../../lib/dates.js';
+import { addDays, addMonths, today } from '../../lib/dates.js';
+import { useDeleteRecord } from '../training/actions.js';
 
 export function SeasonEditor({ item, onClose }) {
-  const { state, save, remove, updateProfile } = useStore();
+  const { state, save, updateProfile } = useStore();
+  const deleteRecord = useDeleteRecord();
   const ui = useUI();
   const isNew = !item;
   const last = [...state.seasons].sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
@@ -17,14 +19,16 @@ export function SeasonEditor({ item, onClose }) {
     {
       name: item?.name ?? `Sezon ${y}/${String(y + 1).slice(2)}`,
       startDate: start,
-      endDate: item?.endDate ?? addDays(`${y + 1}${start.slice(4)}`, -1),
+      endDate: item?.endDate ?? addDays(addMonths(start, 12), -1),
       status: item?.status ?? 'active',
       notes: item?.notes ?? '',
-      makeCurrent: isNew || state.profile.currentSeasonId === item?.id,
+      makeCurrent: isNew && start <= today(),
     },
     { name: [rules.required('Podaj nazwę sezonu')], startDate: [rules.required(), rules.date()], endDate: [rules.required(), rules.date(), rules.after((v) => v.startDate)] },
   );
   const v = f.values;
+  const overlap = state.seasons.find((s) => s.id !== item?.id && s.startDate <= v.endDate && s.endDate >= v.startDate);
+  const isCurrent = !isNew && state.profile.currentSeasonId === item.id;
 
   const onSave = () => {
     if (!f.check()) return false;
@@ -36,21 +40,20 @@ export function SeasonEditor({ item, onClose }) {
 
   const onDelete = async () => {
     if (state.seasons.length <= 1) return ui.toast('Musi istnieć co najmniej jeden sezon', { error: true });
-    if (!(await ui.confirm({ title: 'Usunąć sezon?', message: 'Treningi i wyniki pozostaną – zmieni się tylko podział na sezony.' }))) return;
-    remove('seasons', item.id);
-    onClose();
+    if (await deleteRecord('seasons', item.id, { title: 'Usunąć sezon?', message: 'Treningi i wyniki pozostaną – zmieni się tylko podział na sezony.', done: 'Usunięto sezon' })) onClose();
   };
 
   return (
-    <Sheet title={isNew ? 'Nowy sezon' : 'Sezon'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
+    <Sheet dirty={f.dirty} title={isNew ? 'Nowy sezon' : 'Sezon'} onClose={onClose} onSave={onSave} saveLabel={isNew ? 'Dodaj' : 'Zapisz'}>
       <FGroup title="Sezon">
         <TextField label="Nazwa" error={f.errors.name} {...f.bind('name')} />
         <DateField label="Początek" error={f.errors.startDate} {...f.bind('startDate')} />
         <DateField label="Koniec" error={f.errors.endDate} {...f.bind('endDate')} />
         <SelectField label="Status" options={[{ value: 'active', label: 'Trwa / planowany' }, { value: 'completed', label: 'Zakończony' }]} {...f.bind('status')} />
-        <SwitchField label="Aktualny sezon" checked={v.makeCurrent} onChange={(x) => f.set('makeCurrent', x)} />
+        {!isCurrent && <SwitchField label="Ustaw jako aktualny" checked={v.makeCurrent} onChange={(x) => f.set('makeCurrent', x)} />}
         <TextAreaField label="Podsumowanie" placeholder="Najważniejsze wnioski z sezonu" {...f.bind('notes')} />
       </FGroup>
+      {overlap && <div className="fgroup-note" style={{ color: 'var(--orange-text)' }}>Daty nakładają się na „{overlap.name}”. Treningi z tych dni policzą się w obu sezonach.</div>}
       <div className="fgroup-note">Zakończony sezon pojawi się w Historii kariery z podsumowaniem treningów i kilometrów.</div>
       {!isNew && (
         <div style={{ marginTop: 26 }}>

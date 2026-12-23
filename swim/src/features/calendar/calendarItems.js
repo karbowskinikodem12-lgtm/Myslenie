@@ -34,8 +34,11 @@ export function calendarItems(state, from, to) {
     }
   }
   for (const e of state.events) {
-    if (e.date < from || e.date > to) continue;
-    items.push({ id: e.id, source: 'event', ref: e, category: e.type === 'rest' ? 'rest' : e.category || 'rest', title: e.title || (e.type === 'rest' ? 'Odpoczynek' : 'Wydarzenie'), date: e.date, time: e.time, durationMin: Number(e.durationMin) || 60, allDay: !e.time });
+    const last = e.endDate && e.endDate > e.date ? e.endDate : e.date;
+    if (last < from || e.date > to) continue;
+    for (let d = e.date < from ? from : e.date; d <= last && d <= to; d = addDays(d, 1)) {
+      items.push({ id: last === e.date ? e.id : `${e.id}_${d}`, source: 'event', ref: e, category: e.type === 'rest' ? 'rest' : 'other', title: e.title || (e.type === 'rest' ? 'Odpoczynek' : 'Wydarzenie'), date: d, time: e.time, durationMin: Number(e.durationMin) || 60, allDay: !e.time || last !== e.date });
+    }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date) || (a.allDay ? -1 : 0) - (b.allDay ? -1 : 0) || (a.time || '').localeCompare(b.time || ''));
 }

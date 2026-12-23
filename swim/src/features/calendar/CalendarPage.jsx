@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useStore } from '../../data/store.jsx';
 import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
@@ -9,7 +9,9 @@ import { addDays, addMonths, capitalize, endOfMonth, formatDate, monthGrid, pars
 import { CALENDAR_CATEGORIES, categoryColor, TRAINING_STATUS } from '../../data/constants.js';
 import { calendarItems } from './calendarItems.js';
 import { CategoryIcon } from '../shared.jsx';
-import { formatDuration } from '../../lib/time.js';
+import { formatDistance, formatDuration } from '../../lib/time.js';
+import { totals } from '../../lib/stats.js';
+import { useNow } from '../../components/Countdown.jsx';
 
 export function useAddMenu() {
   const ui = useUI();
@@ -21,6 +23,7 @@ export function useAddMenu() {
         { label: 'Trening w wodzie', onClick: () => ui.openEditor('training', { defaults: { kind: 'swim', date, time } }) },
         { label: 'Trening na sucho', onClick: () => ui.openEditor('training', { defaults: { kind: 'dry', date, time } }) },
         { label: 'Fizjoterapia / masaż / regeneracja', onClick: () => ui.openEditor('training', { defaults: { kind: 'recovery', date, time } }) },
+        { label: 'Stały grafik', onClick: () => ui.openEditor('schedule') },
         { label: 'Zawody', onClick: () => ui.openEditor('competition', { defaults: { startDate: date } }) },
         { label: 'Dzień odpoczynku / wydarzenie', onClick: () => ui.openEditor('event', { defaults: { date, time } }) },
       ],
@@ -40,7 +43,12 @@ export function CalendarPage() {
   const addMenu = useAddMenu();
   const view = ['month', 'week', 'day'].includes(query.view) ? query.view : 'month';
   const date = query.d && parseDate(query.d) ? query.d : today();
-  const [hidden, setHidden] = useState(() => new Set());
+  // Selected categories (none = all) live in the address, like the date and the view.
+  const only = useMemo(() => (query.f ? query.f.split(',').filter((id) => CALENDAR_CATEGORIES.some((c) => c.id === id)) : []), [query.f]);
+  const toggle = (id) => {
+    const next = only.includes(id) ? only.filter((x) => x !== id) : [...only, id];
+    setQuery({ f: next.length === CALENDAR_CATEGORIES.length ? '' : next.join(',') });
+  };
 
   const range = useMemo(() => {
     if (view === 'month') {
@@ -54,7 +62,7 @@ export function CalendarPage() {
     return [date, date];
   }, [view, date]);
 
-  const items = useMemo(() => calendarItems(state, range[0], range[1]).filter((i) => !hidden.has(i.category)), [state, range, hidden]);
+  const items = useMemo(() => calendarItems(state, range[0], range[1]).filter((i) => !only.length || only.includes(i.category)), [state, range, only]);
 
   const step = (dir) => {
     const next = view === 'month' ? addMonths(startOfMonth(date), dir) : view === 'week' ? addDays(date, 7 * dir) : addDays(date, dir);
@@ -69,7 +77,7 @@ export function CalendarPage() {
         : capitalize(formatDate(date, 'long'));
 
   return (
-    <Page title="Kalendarz" actions={<IconButton icon="Plus" variant="solid" label="Dodaj" onClick={() => addMenu(view === 'month' ? date : date)} />}>
+    <Page title="Kalendarz" actions={<IconButton icon="Plus" variant="solid" label="Dodaj" onClick={() => addMenu(date)} />}>
       <div className="stack">
         <Segmented
           value={view}
@@ -94,27 +102,20 @@ export function CalendarPage() {
           <IconButton icon="ChevronRight" label="Dalej" onClick={() => step(1)} />
         </div>
         <div className="chips scroll">
+          <Chip on={!only.length} onClick={() => setQuery({ f: '' })}>
+            Wszystko
+          </Chip>
           {CALENDAR_CATEGORIES.map((c) => (
-            <Chip
-              key={c.id}
-              dot
-              color={c.color}
-              on={!hidden.has(c.id)}
-              onClick={() =>
-                setHidden((h) => {
-                  const n = new Set(h);
-                  n.has(c.id) ? n.delete(c.id) : n.add(c.id);
-                  return n;
-                })
-              }
-            >
+            <Chip key={c.id} dot color={c.color} on={only.includes(c.id)} onClick={() => toggle(c.id)}>
               {c.label}
             </Chip>
           ))}
         </div>
 
         {view === 'month' && <MonthView date={date} items={items} onAdd={addMenu} />}
+        {view !== 'month' && <PlanStrip items={items} href={view === 'week' ? `#/tydzien?w=${startOfWeek(date)}` : undefined} />}
         {view === 'week' && <TimeGrid days={weekDays(date)} items={items} onAdd={addMenu} compact />}
+        {view === 'week' && weekDays(date).filter((d) => items.some((i) => i.date === d)).map((d) => <DayList key={d} date={d} items={items} onAdd={addMenu} />)}
         {view === 'day' && <TimeGrid days={[date]} items={items} onAdd={addMenu} />}
         {view === 'day' && <DayList date={date} items={items} onAdd={addMenu} />}
       </div>
@@ -122,8 +123,37 @@ export function CalendarPage() {
   );
 }
 
+/** Plan and completion of the visible period, from the same records as the journal. */
+function PlanStrip({ items, href }) {
+  const list = items.filter((i) => i.source === 'training').map((i) => i.ref);
+  if (!list.length) return null;
+  const planned = list.filter((t) => t.status !== 'cancelled' && t.status !== 'postponed');
+  const tt = totals(list);
+  const plannedM = planned.reduce((s, t) => s + (t.kind === 'swim' ? Number(t.swim?.plannedDistance) || 0 : 0), 0);
+  const body = (
+    <>
+      <span>
+        Wykonane <b className="num">{tt.sessions}</b> z {planned.length}
+      </span>
+      {(plannedM > 0 || tt.distance > 0) && (
+        <span>
+          <b className="num">{formatDistance(tt.distance, { forceKm: true })}</b> z {formatDistance(plannedM, { forceKm: true })}
+        </span>
+      )}
+      {tt.duration > 0 && <span className="num">{formatDuration(tt.duration)}</span>}
+      {href && <Icon name="ChevronRight" size={16} />}
+    </>
+  );
+  return href ? (
+    <a className="plan-strip" href={href} aria-label="Podsumowanie tygodnia">
+      {body}
+    </a>
+  ) : (
+    <div className="plan-strip">{body}</div>
+  );
+}
+
 function MonthView({ date, items, onAdd }) {
-  const ui = useUI();
   const grid = monthGrid(date);
   const month = date.slice(0, 7);
   const byDay = useMemo(() => {
@@ -204,8 +234,8 @@ function DayList({ date, items, onAdd }) {
       ) : (
         <List>
           {list.map((i) => (
+            <div key={i.id} className="row-with-action">
             <Row
-              key={i.id}
               onClick={() => openCalendarItem(i, ui)}
               iconNode={<CategoryIcon category={i.category} />}
               title={i.title}
@@ -214,6 +244,8 @@ function DayList({ date, items, onAdd }) {
               {i.source === 'training' && i.status !== 'planned' && <Pill color={TRAINING_STATUS[i.status].color}>{TRAINING_STATUS[i.status].label}</Pill>}
               {i.main && <Pill color="var(--cat-competition)" className="gold" icon="Star">Główne</Pill>}
             </Row>
+            {i.source === 'training' && (i.status === 'planned' || i.status === 'missed') && <IconButton icon="CalendarClock" variant="ghost" label={`Zmień termin: ${i.title}`} onClick={() => ui.openEditor('reschedule', { item: i.ref })} />}
+            </div>
           ))}
         </List>
       )}
@@ -221,18 +253,20 @@ function DayList({ date, items, onAdd }) {
   );
 }
 
-const START_H = 6;
-const END_H = 22;
 const HOUR_PX = 48;
 
 function TimeGrid({ days, items, onAdd, compact }) {
   const ui = useUI();
-  const hours = [];
-  for (let h = START_H; h <= END_H; h++) hours.push(h);
   const toMin = (t) => {
     const [h, m] = t.split(':').map(Number);
     return h * 60 + m;
   };
+  // 6:00–22:00, extended when something starts earlier or ends later.
+  const timed = items.filter((i) => i.time && !i.allDay && days.includes(i.date));
+  const START_H = Math.min(6, ...timed.map((i) => Math.floor(toMin(i.time) / 60)));
+  const END_H = Math.min(23, Math.max(21, ...timed.map((i) => Math.ceil((toMin(i.time) + i.durationMin) / 60) - 1)));
+  const hours = [];
+  for (let h = START_H; h <= END_H; h++) hours.push(h);
   return (
     <Card className="flush timegrid-card">
       <div className="tg-head" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0,1fr))` }}>
@@ -282,7 +316,7 @@ function TimeGrid({ days, items, onAdd, compact }) {
             {hours.map((h) => (
               <i key={h} className="tg-line" style={{ top: (h - START_H) * HOUR_PX }} />
             ))}
-            {d === today() && <NowLine />}
+            {d === today() && <NowLine startH={START_H} endH={END_H} />}
             {layout(items.filter((i) => i.date === d && i.time && !i.allDay)).map(({ i, col, cols }) => {
               const top = ((toMin(i.time) - START_H * 60) / 60) * HOUR_PX;
               const height = Math.max(22, (i.durationMin / 60) * HOUR_PX - 2);
@@ -340,8 +374,8 @@ function layout(list) {
   return out;
 }
 
-function NowLine() {
-  const now = new Date();
+function NowLine({ startH: START_H, endH: END_H }) {
+  const now = useNow(60000);
   const m = now.getHours() * 60 + now.getMinutes();
   if (m < START_H * 60 || m > (END_H + 1) * 60) return null;
   return <i className="tg-now" style={{ top: ((m - START_H * 60) / 60) * HOUR_PX }} />;

@@ -18,15 +18,15 @@ function niceMax(v) {
   if (v <= 0) return 1;
   const exp = Math.pow(10, Math.floor(Math.log10(v)));
   const f = v / exp;
-  const nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  const nf = [1, 2, 3, 4, 5, 6, 8, 10].find((x) => f <= x + 1e-9);
   return nf * exp;
 }
 
 /**
- * Vertical bar chart. data: [{ key, label, value, tip? }].
+ * Vertical bar chart. data: [{ key, label, value, tip? }]; value null = no data (shown as a dash, not as zero).
  * Tap/hover a bar for its value; the latest bar is highlighted.
  */
-export function BarChart({ data, height = 160, color = 'var(--blue)', format = (v) => v, goal, goalLabel, highlight = 'last', ariaLabel }) {
+export function BarChart({ data, height = 160, color = 'var(--blue)', format = (v) => v, goal, goalLabel, highlight = 'last', max: fixedMax, ariaLabel }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState(null);
   const padL = 0;
@@ -35,7 +35,7 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
   const padB = 22;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
-  const max = niceMax(Math.max(goal || 0, ...data.map((d) => d.value), 0));
+  const max = fixedMax ?? niceMax(Math.max(goal || 0, ...data.map((d) => d.value), 0));
   const n = data.length || 1;
   const slot = innerW / n;
   const bw = Math.max(4, Math.min(28, slot * 0.58));
@@ -68,14 +68,16 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
           </g>
         )}
         {data.map((d, i) => {
-          const h = max ? (d.value / max) * innerH : 0;
+          const none = d.value == null;
+          const h = max && !none ? (d.value / max) * innerH : 0;
           const x = padL + slot * i + (slot - bw) / 2;
           const y = padT + innerH - h;
           const isHi = active == null ? i === hi : i === active;
           return (
             <g key={d.key} onMouseEnter={() => setActive(i)} onClick={() => setActive(i === active ? null : i)} style={{ cursor: 'pointer' }}>
               <rect x={padL + slot * i} y={padT} width={slot} height={innerH} fill="transparent" />
-              <rect
+              {none && <line x1={x + bw / 2 - 4} x2={x + bw / 2 + 4} y1={padT + innerH - 7} y2={padT + innerH - 7} stroke="var(--label-3)" strokeWidth="2" strokeLinecap="round" />}
+              {!none && <rect
                 className="bar-rect"
                 x={x}
                 y={h > 0 ? y : padT + innerH - 2}
@@ -84,10 +86,9 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
                 rx={Math.min(6, bw / 2)}
                 fill={d.color || color}
                 opacity={h > 0 ? (isHi ? 1 : 0.42) : 0.18}
-                style={{ animationDelay: `${i * 25}ms` }}
-              />
+              />}
               {i % labelEvery === 0 && (
-                <text className="axis-text" x={x + bw / 2} y={height - 5} textAnchor="middle" style={isHi ? { fill: 'var(--label)', fontWeight: 600 } : undefined}>
+                <text className="axis-text" x={Math.min(padL + innerW - 12, Math.max(14, x + bw / 2))} y={height - 5} textAnchor="middle" style={isHi ? { fill: 'var(--label)', fontWeight: 600 } : undefined}>
                   {d.label}
                 </text>
               )}
@@ -96,8 +97,8 @@ export function BarChart({ data, height = 160, color = 'var(--blue)', format = (
         })}
       </svg>
       {active != null && data[active] && (
-        <div className="tip" style={{ left: Math.min(width - 60, Math.max(60, padL + slot * active + slot / 2)), top: padT + innerH - (data[active].value / max) * innerH - 6 }}>
-          <b>{format(data[active].value)}</b>
+        <div className="tip" style={{ left: Math.min(width - 60, Math.max(60, padL + slot * active + slot / 2)), top: Math.max(44, padT + innerH - ((data[active].value ?? 0) / max) * innerH - 6) }}>
+          <b>{data[active].value == null ? 'brak danych' : format(data[active].value)}</b>
           {data[active].tip || data[active].label}
         </div>
       )}
@@ -242,6 +243,11 @@ export function LineChart({ points, height = 200, color = 'var(--blue)', format 
             )}
           </>
         )}
+        {formatX && innerW > 260 && geo.t1 !== geo.t0 && (
+          <text className="axis-text" x={padL + innerW / 2} y={height - 5} textAnchor="middle">
+            {formatX((geo.t0 + geo.t1) / 2)}
+          </text>
+        )}
         {active != null && <line x1={geo.xy[active][0]} x2={geo.xy[active][0]} y1={padT} y2={padT + innerH} stroke="var(--separator-strong)" strokeWidth="1" />}
       </svg>
       {active != null && (
@@ -254,52 +260,52 @@ export function LineChart({ points, height = 200, color = 'var(--blue)', format 
   );
 }
 
-/** Apple-Fitness-style concentric rings. rings: [{ value 0..1+, color, track }] outer -> inner. */
-export function Rings({ rings, size = 132, stroke = 15 }) {
-  const gap = 3;
+/** Gradient arc with a light track and a small white marker on its tip. */
+function Arc({ cx, r, stroke, value, color, colorTo, track, gradientId }) {
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, value || 0));
   return (
-    <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: 'none' }} aria-hidden="true">
-      {rings.map((r, i) => {
-        const radius = size / 2 - stroke / 2 - i * (stroke + gap);
-        if (radius <= 0) return null;
-        const c = 2 * Math.PI * radius;
-        const v = Math.max(0, r.value || 0);
-        const shown = Math.min(v, 1);
-        return (
-          <g key={i} transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.track} strokeWidth={stroke} />
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={r.color}
-              strokeWidth={stroke}
-              strokeLinecap="round"
-              strokeDasharray={c}
-              strokeDashoffset={c * (1 - shown) + (shown === 0 ? 0 : 0.0001)}
-              style={{ opacity: v === 0 ? 0 : 1 }}
-            />
-            {v > 1 && <circle cx={size / 2 + radius} cy={size / 2} r={stroke / 2} fill={r.color} style={{ filter: 'brightness(0.85)' }} />}
-          </g>
-        );
-      })}
-    </svg>
+    <g>
+      <defs>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={cx + r} y1={cx - r} x2={cx - r} y2={cx + r}>
+          <stop offset="0%" style={{ stopColor: color }} />
+          <stop offset="100%" style={{ stopColor: colorTo || color }} />
+        </linearGradient>
+      </defs>
+      <circle cx={cx} cy={cx} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      {v > 0 && <circle className="arc" cx={cx} cy={cx} r={r} fill="none" stroke={`url(#${gradientId})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ '--len': c }} />}
+      {/* Tip marker; at zero it sits at the start in the ring's colour, so the ring never looks broken. */}
+      <circle cx={cx + r} cy={cx} r={stroke * (v > 0 ? 0.2 : 0.32)} transform={`rotate(${v * 360} ${cx} ${cx})`} style={{ fill: v > 0 ? 'var(--arc-tip, #fff)' : color }} />
+    </g>
   );
 }
 
-/** Single donut with centred label. */
-export function Donut({ value, size = 96, stroke = 10, color = 'var(--green)', track = 'var(--fill)', children }) {
-  const radius = size / 2 - stroke / 2;
-  const c = 2 * Math.PI * radius;
-  const v = Math.max(0, Math.min(1, value || 0));
+const useSvgId = () => `r${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+
+/** Concentric progress rings. rings: [{ value 0..1+, color, colorTo, track }] outer -> inner. */
+export function Rings({ rings, size = 132, stroke = 10, gap = 6, children }) {
+  const id = useSvgId();
   return (
-    <div style={{ position: 'relative', width: size, height: size, flex: 'none' }}>
-      <svg className="ring-svg" width={size} height={size} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ opacity: v ? 1 : 0 }} />
+    <div className="ring-box" style={{ width: size, height: size }}>
+      <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        {rings.map((r, i) => (
+          <Arc key={i} cx={size / 2} r={size / 2 - stroke / 2 - i * (stroke + gap)} stroke={stroke} gradientId={`${id}${i}`} {...r} />
+        ))}
       </svg>
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>{children}</div>
+      <div className="ring-center">{children}</div>
+    </div>
+  );
+}
+
+/** Single ring with centred label. */
+export function Donut({ value, size = 96, stroke = 10, color = 'var(--green)', colorTo, track = 'var(--fill)', tip, children }) {
+  const id = useSvgId();
+  return (
+    <div className="ring-box" style={{ width: size, height: size, '--arc-tip': tip }}>
+      <svg className="ring-svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <Arc cx={size / 2} r={size / 2 - stroke / 2} stroke={stroke} value={value} color={color} colorTo={colorTo} track={track} gradientId={id} />
+      </svg>
+      <div className="ring-center">{children}</div>
     </div>
   );
 }

@@ -3,11 +3,12 @@ import { useUI } from '../../app/UIContext.jsx';
 import { Page } from '../../components/Page.jsx';
 import { Card, EmptyState, IconButton, List, Row, Button, Pill, Medal } from '../../components/ui.jsx';
 import { Countdown } from '../../components/Countdown.jsx';
-import { annotatePB, competitionEnd, competitionStartDateTime } from '../../lib/stats.js';
+import { annotatePB, competitionEnd, competitionStartDateTime, hasStartTime } from '../../lib/stats.js';
 import { capitalize, formatDate, today } from '../../lib/dates.js';
 import { formatSwimTime } from '../../lib/time.js';
 import { roundLabel, COMPETITION_PRIORITY } from '../../data/constants.js';
 import { useEventsCatalog, eventLabel } from '../shared.jsx';
+import { PrepPanel } from './PrepPanel.jsx';
 
 export function CompetitionDetail({ id }) {
   const { state } = useStore();
@@ -58,7 +59,7 @@ export function CompetitionDetail({ id }) {
               Do startu
             </div>
             <div style={{ position: 'relative', zIndex: 1 }}>
-              <Countdown target={competitionStartDateTime(c, state.results)} />
+              <Countdown target={competitionStartDateTime(c, state.results)} daysOnly={!hasStartTime(c, state.results)} />
             </div>
           </div>
         )}
@@ -113,6 +114,7 @@ export function CompetitionDetail({ id }) {
             </List>
           ))
         )}
+        {upcoming && <PrepPanel comp={c} />}
       </div>
     </Page>
   );

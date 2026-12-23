@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSwimTime, parseSwimTime, parseClock } from '../src/lib/time.js';
+import { formatSwimTime, maskSwimTime, parseSwimTime, parseClock } from '../src/lib/time.js';
 import { ageFrom, addMonths, startOfWeek, plural } from '../src/lib/dates.js';
 import { annotatePB, attendance, blocksDistance, goalProgress, personalBests, resultChanges, totals, weeklySeries, nextTraining } from '../src/lib/stats.js';
 import { reducer } from '../src/data/reducer.js';
@@ -18,6 +18,15 @@ describe('swim times', () => {
     expect(formatSwimTime(605000)).toBe('10:05.00');
     expect(parseClock('1:30')).toBe(90);
     expect(parseClock('20s')).toBe(20);
+  });
+});
+
+describe('digit-only time entry', () => {
+  it('inserts separators from the right', () => {
+    expect(['2', '20', '205', '2053', '20534', '100534'].map(maskSwimTime)).toEqual(['2', '20', '2.05', '20.53', '2:05.34', '10:05.34']);
+    expect(maskSwimTime('5812')).toBe('58.12');
+    expect(maskSwimTime('2:05.3')).toBe('20.53'); // backspace
+    expect(parseSwimTime(maskSwimTime('20534'))).toBe(125340);
   });
 });
 
@@ -93,7 +102,8 @@ describe('personal bests', () => {
   it('reports changes in a range', () => {
     const state = { ...createEmptyState(), results };
     const ch = resultChanges(state, '2026-01-01', '2026-12-31').find((c) => c.key === '200fly|50');
-    expect(ch.changeMs).toBe(-10000);
+    // The 2:00 swim is marked countsForPB: false (e.g. a relay leg), so it is not an improvement.
+    expect(ch.changeMs).toBe(-1500);
   });
 });
 

@@ -47,7 +47,7 @@ export function ProfileEditor({ onClose, welcome }) {
 
   const events = allEvents(state);
   return (
-    <Sheet title={welcome ? 'Twój profil' : 'Edytuj profil'} onClose={() => { if (welcome) updateSettings({ onboarded: true }); onClose(); }} onSave={onSave} saveLabel={welcome ? 'Gotowe' : 'Zapisz'} cancelLabel={welcome ? 'Pomiń' : 'Anuluj'}>
+    <Sheet dirty={!welcome && (f.dirty || photo !== p.photo)} title={welcome ? 'Twój profil' : 'Edytuj profil'} onClose={() => { if (welcome) updateSettings({ onboarded: true }); onClose(); }} onSave={onSave} saveLabel={welcome ? 'Gotowe' : 'Zapisz'} cancelLabel={welcome ? 'Pomiń' : 'Anuluj'}>
       {welcome && (
         <div style={{ textAlign: 'center', padding: '6px 10px 4px' }}>
           <div className="brand-mark" style={{ width: 64, height: 64, borderRadius: 18, margin: '0 auto 12px' }}>

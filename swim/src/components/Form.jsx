@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { validate } from '../lib/validation.js';
+import { formatSwimTime, maskSwimTime, parseSwimTime } from '../lib/time.js';
 import { Icon } from './Icon.jsx';
 
 /** Form state + validation. Errors appear after the first save attempt or after a field is left. */
 export function useForm(initial, schema = {}) {
   const [values, setValues] = useState(initial);
+  const [start] = useState(() => JSON.stringify(initial));
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const errors = useMemo(() => validate(values, typeof schema === 'function' ? schema(values) : schema), [values, schema]);
@@ -19,6 +21,7 @@ export function useForm(initial, schema = {}) {
     errors: visible,
     allErrors: errors,
     isValid: Object.keys(errors).length === 0,
+    dirty: JSON.stringify(values) !== start,
     set: (field, v) => setValues((s) => ({ ...s, [field]: typeof v === 'function' ? v(s[field]) : v })),
     setMany: (patch) => setValues((s) => ({ ...s, ...patch })),
     touch: (field) => setTouched((t) => ({ ...t, [field]: true })),
@@ -60,11 +63,11 @@ export function FRow({ label, error, children, htmlFor }) {
   );
 }
 
-export function FBlock({ label, error, children }) {
+export function FBlock({ label, error, children, htmlFor }) {
   return (
     <>
       <div className={`frow-block ${error ? 'invalid' : ''}`}>
-        {label && <label>{label}</label>}
+        {label && <label htmlFor={htmlFor}>{label}</label>}
         {children}
       </div>
       {error && <div className="field-error">{error}</div>}
@@ -82,6 +85,36 @@ export function TextField({ label, error, placeholder, type = 'text', inputMode,
       <input id={id} className="input" type={type} inputMode={inputMode} placeholder={placeholder} autoFocus={autoFocus} {...bind} />
       {suffix && <span className="unit-suffix">{suffix}</span>}
     </FRow>
+  );
+}
+
+/**
+ * Swim time input. On the numeric keypad only digits are typed and ":" and "." appear by
+ * themselves. Typing or pasting a separator (hardware keyboard) switches to free text.
+ */
+export function SwimTimeField({ value, onChange, onBlur, hint = true, ...rest }) {
+  const freeText = useRef(false);
+  const handle = (e) => {
+    const next = e.target.value;
+    const { data, inputType } = e.nativeEvent;
+    if (!next) freeText.current = false;
+    else {
+      const inserted = data ?? (inputType?.startsWith('delete') ? '' : next);
+      if (/[:.,]/.test(inserted)) freeText.current = true;
+    }
+    onChange(freeText.current ? next : maskSwimTime(next));
+  };
+  const leave = (e) => {
+    const ms = parseSwimTime(value);
+    if (ms != null) onChange(formatSwimTime(ms));
+    freeText.current = false;
+    onBlur?.(e);
+  };
+  return (
+    <>
+      <TextField {...rest} inputMode="numeric" autoComplete="off" value={value} onChange={handle} onBlur={leave} />
+      {hint && <div className="field-hint">Wpisz same cyfry, np. 20534 → 2:05.34</div>}
+    </>
   );
 }
 
@@ -115,9 +148,10 @@ export function SelectField({ label, error, options, placeholder, ...bind }) {
 }
 
 export function TextAreaField({ label, error, placeholder, rows = 3, ...bind }) {
+  const [id] = useState(nextId);
   return (
-    <FBlock label={label} error={error}>
-      <textarea className="textarea" rows={rows} placeholder={placeholder} {...bind} />
+    <FBlock label={label} error={error} htmlFor={id}>
+      <textarea id={id} className="textarea" rows={rows} placeholder={placeholder} {...bind} />
     </FBlock>
   );
 }
@@ -150,7 +184,7 @@ export function ScaleField({ label, value, onChange, max = 5, min = 1, color, la
   const control = (
     <div className="scale" style={{ '--c': color, justifyContent: block ? 'flex-start' : undefined }}>
       {items.map((i) => (
-        <button key={i} type="button" className={Number(value) === i ? 'on' : ''} onClick={() => onChange(Number(value) === i ? '' : i)} title={labels?.[i - min]}>
+        <button key={i} type="button" className={Number(value) === i ? 'on' : ''} aria-pressed={Number(value) === i} aria-label={`${label}: ${i}`} onClick={() => onChange(Number(value) === i ? '' : i)} title={labels?.[i - min]}>
           {i}
         </button>
       ))}

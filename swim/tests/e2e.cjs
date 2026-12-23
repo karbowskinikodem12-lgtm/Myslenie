@@ -7,6 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone 14 Pro'], deviceScaleFactor: 1, acceptDownloads: true });
   const p = await ctx.newPage();
+  p.setDefaultTimeout(6000);
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -52,8 +53,8 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
   await p.getByLabel('Data', { exact: true }).fill('2026-12-16');
   await p.getByRole('button', { name: 'Dodaj ćwiczenie' }).click();
   await p.getByLabel('Nazwa ćwiczenia').fill('Przysiad');
-  await p.getByRole('button', { name: 'Więcej' }).last().click();
-  await p.getByRole('button', { name: 'Więcej' }).last().click();
+  await p.locator('.sheet').getByRole('button', { name: 'Co tydzień' }).click();
+  await p.getByLabel('Do dnia').fill('2026-12-30');
   await p.getByRole('button', { name: 'Dodaj', exact: true }).click();
   await p.waitForTimeout(600);
   let st = await p.evaluate(() => JSON.parse(localStorage.getItem('swimelite:v1')));
@@ -121,7 +122,6 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
   assert(await p.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'dark theme persists after reload');
   await p.goto(B + '#/');
   await p.waitForTimeout(500);
-  assert(await p.getByText('Mityng Testowy').count() === 0 || true, 'dashboard renders');
   assert(await p.getByText('4,8 km').first().isVisible(), 'dashboard season distance 4,8 km');
 
   // Export
@@ -133,6 +133,52 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
   const [dl2] = await Promise.all([p.waitForEvent('download'), p.getByText('Treningi (CSV)').click()]);
   const csv = require('fs').readFileSync(await dl2.path(), 'utf8');
   assert(csv.split('\r\n').length === 5 && csv.includes('Opuszczony;Choroba'), 'CSV export rows');
+
+  // Digit-only time entry (phone keypad has no ":" key)
+  await p.goto(B + '#/zawody/' + st.competitions[0].id);
+  await p.getByRole('button', { name: 'Start', exact: true }).click();
+  await p.waitForTimeout(300);
+  const time = p.getByLabel('Czas', { exact: true });
+  await time.pressSequentially('20534');
+  assert((await time.inputValue()) === '2:05.34', 'digits 20534 become 2:05.34');
+  await time.press('Backspace');
+  assert((await time.inputValue()) === '20.53', 'backspace removes one digit');
+  await time.fill('');
+  await time.pressSequentially('1:02,5');
+  await time.blur();
+  assert((await time.inputValue()) === '1:02.50', 'typed separators still work');
+  await p.getByRole('button', { name: 'Anuluj' }).click();
+  await p.waitForTimeout(300);
+  assert(await p.getByText('Odrzucić zmiany?').isVisible(), 'a filled form is not closed without asking');
+  await p.getByRole('button', { name: 'Odrzuć zmiany' }).click();
+  await p.waitForTimeout(400);
+
+  // Delete trainings: from the "…" menu, then with the button on the card
+  const [t1, t2] = st.trainings.filter((t) => t.title === 'Siła').slice(-2);
+  const count = () => p.evaluate(() => JSON.parse(localStorage.getItem('swimelite:v1')).trainings.length);
+  await p.goto(B + '#/treningi/' + t1.id);
+  await p.waitForTimeout(400);
+  await p.locator('.page-head').getByRole('button', { name: 'Więcej' }).click();
+  await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+  await p.waitForTimeout(600);
+  await p.locator('.action-sheet').getByRole('button', { name: /Usuń|Tylko ten/ }).click();
+  await p.waitForTimeout(500);
+  assert((await count()) === 3, 'training deleted from the menu');
+  await p.getByRole('button', { name: 'Cofnij' }).click();
+  await p.waitForTimeout(300);
+  assert((await count()) === 4, 'deletion undone from the message');
+  await p.goto(B + '#/treningi/' + t1.id);
+  await p.getByRole('button', { name: 'Usuń trening' }).click();
+  await p.waitForTimeout(300);
+  await p.locator('.action-sheet').getByRole('button', { name: /Usuń|Tylko ten/ }).click();
+  await p.waitForTimeout(500);
+  await p.goto(B + '#/treningi/' + t2.id);
+  await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'Usuń trening' }).click();
+  await p.waitForTimeout(300);
+  await p.locator('.action-sheet').getByRole('button', { name: /Usuń|Tylko ten/ }).click();
+  await p.waitForTimeout(500);
+  assert((await count()) === 2, 'training deleted with the card button');
 
   // Delete competition cascades results
   const compId = st.competitions[0].id;

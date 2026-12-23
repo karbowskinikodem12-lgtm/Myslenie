@@ -1,14 +1,16 @@
 {
   "name": "swim-elite-pro",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node tests/e2e.cjs"
+    "e2e": "node tests/e2e.cjs",
+    "e2e:data": "node tests/e2e-data.cjs",
+    "e2e:reminders": "node tests/e2e-reminders.cjs"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",

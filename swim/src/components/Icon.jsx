@@ -4,6 +4,7 @@ import {
   Activity,
   Award,
   Ban,
+  Bell,
   Building2,
   Cake,
   Calendar,
@@ -79,7 +80,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-const ICONS = { Activity, Award, Ban, Building2, Cake, Calendar, CalendarCheck, CalendarClock, CalendarPlus, CalendarRange, Camera, ChartColumn, ChartLine, ChartPie, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleAlert, CircleCheck, CircleMinus, CircleUser, CircleX, Clock, Copy, Dumbbell, Ellipsis, FileJson, FileSpreadsheet, Flag, Flame, Gauge, HandHeart, Hash, HeartPulse, History, Hourglass, Inbox, Info, Layers, LayoutGrid, Leaf, ListChecks, ListOrdered, ListPlus, MapPin, Medal, Minus, Moon, NotebookPen, PartyPopper, Pencil, Percent, Plus, Podium, Repeat, Search, SearchX, Settings, Shield, Sparkles, Star, Stethoscope, Target, Timer, Trash2, TrendingDown, Trophy, Upload, User, UserX, Waves, Whistle, Zap };
+const ICONS = { Activity, Award, Ban, Bell, Building2, Cake, Calendar, CalendarCheck, CalendarClock, CalendarPlus, CalendarRange, Camera, ChartColumn, ChartLine, ChartPie, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleAlert, CircleCheck, CircleMinus, CircleUser, CircleX, Clock, Copy, Dumbbell, Ellipsis, FileJson, FileSpreadsheet, Flag, Flame, Gauge, HandHeart, Hash, HeartPulse, History, Hourglass, Inbox, Info, Layers, LayoutGrid, Leaf, ListChecks, ListOrdered, ListPlus, MapPin, Medal, Minus, Moon, NotebookPen, PartyPopper, Pencil, Percent, Plus, Podium, Repeat, Search, SearchX, Settings, Shield, Sparkles, Star, Stethoscope, Target, Timer, Trash2, TrendingDown, Trophy, Upload, User, UserX, Waves, Whistle, Zap };
 
 export function Icon({ name, size = 20, stroke = 2, ...rest }) {
   const C = ICONS[name] ?? Circle;
