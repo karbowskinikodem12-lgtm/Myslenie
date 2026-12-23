@@ -40,6 +40,68 @@ const scenarios = {
     await p.waitForTimeout(300);
     ok((await get()).trainings.length === 5, 'and brought back with undo');
   },
+  seed_sched: base({ trainings: [sw('zajety', 8, { time: '17:00' })] }),
+  async 'fixed schedule: create, edit, keep manual changes, pause, delete with undo'({ p, go, get, ok }) {
+    const wd = (n) => (new Date(iso(n)).getDay() + 6) % 7;
+    const mine = async () => (await get()).trainings.filter((t) => t.scheduleId).sort((a, b) => a.date.localeCompare(b.date));
+    await go('/grafiki');
+    await p.getByRole('button', { name: 'Nowy grafik' }).click();
+    await p.getByRole('button', { name: 'Dodaj', exact: true }).click();
+    ok(await p.getByText('Wybierz co najmniej jeden dzień').isVisible(), 'empty schedule refused');
+    const slot = p.locator('.sheet .weekday-pick').first();
+    await slot.locator('button').nth(wd(1)).click();
+    await slot.locator('button').nth(wd(3)).click();
+    await p.getByLabel('Godzina').fill('17:00');
+    await p.getByLabel('Dystans planowany').fill('4000');
+    await p.getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await p.waitForTimeout(600);
+    let t = await mine();
+    ok(t.length === 23 && !t.some((x) => x.date === iso(8)), `12 weeks x 2, taken slot skipped (${t.length})`);
+    await go('/kalendarz?view=day&d=' + iso(10));
+    ok(await p.getByText('17:00').first().isVisible(), 'visible in the calendar');
+
+    // one session changed by hand, one deleted
+    const [custom, gone] = [t[2], t[3]];
+    await go('/treningi/' + custom.id);
+    await p.getByRole('button', { name: 'Zmień termin' }).first().click();
+    await p.getByLabel('Godzina').fill('09:00');
+    await p.getByRole('button', { name: 'Przenieś' }).click();
+    await p.waitForTimeout(400);
+    await go('/treningi/' + gone.id);
+    await p.getByRole('button', { name: 'Usuń trening' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Usuń' }).click();
+    await p.waitForTimeout(400);
+    await go('/grafiki');
+    await p.getByRole('button', { name: 'Edytuj' }).click();
+    await p.getByLabel('Godzina').fill('18:30');
+    await p.getByRole('button', { name: 'Zapisz' }).click();
+    await p.waitForTimeout(600);
+    t = await mine();
+    ok(t.find((x) => x.id === custom.id).time === '09:00' && t.filter((x) => x.id !== custom.id).every((x) => x.time === '18:30'), 'new hour everywhere except the session changed by hand');
+    ok(!t.some((x) => x.id === gone.id), 'deleted session does not return');
+    await p.reload();
+    await p.waitForTimeout(500);
+    ok((await mine()).length === t.length, 'no duplicates after a restart');
+
+    await p.getByRole('button', { name: 'Wstrzymaj' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: 'Wstrzymaj' }).click();
+    await p.waitForTimeout(500);
+    ok((await mine()).length === 1, 'pausing clears the plan, the manual one stays');
+    await p.getByRole('button', { name: 'Wznów' }).click();
+    await p.waitForTimeout(500);
+    const n = (await mine()).length;
+    ok(n >= 22, `resumed (${n})`);
+    await p.getByRole('button', { name: 'Edytuj' }).click();
+    await p.getByRole('button', { name: 'Usuń grafik' }).click();
+    await p.locator('.action-sheet').getByRole('button', { name: /z planu/ }).click();
+    await p.waitForTimeout(600);
+    let s = await get();
+    ok(!s.schedules.length && s.trainings.length === 1, 'schedule deleted with its sessions');
+    await p.getByRole('button', { name: 'Cofnij' }).click();
+    await p.waitForTimeout(400);
+    s = await get();
+    ok(s.schedules.length === 1 && (await mine()).length === n, 'and restored with undo');
+  },
   seed_edit: base({ trainings: [done('a', -40, 4000, { notes: 'x' })] }),
   async 'edit: an old entry updates calories, distance, statistics'({ p, go, get, ok }) {
     await go('/treningi/a');
@@ -163,7 +225,7 @@ const scenarios = {
   async 'every screen opens, no overflow, no errors'({ p, go, ok }) {
     await p.setViewportSize({ width: 320, height: 700 });
     const bad = [];
-    const routes = ['/', '/kalendarz', '/kalendarz?view=week', '/kalendarz?view=day', '/treningi', '/treningi?tab=dziennik', '/treningi/t1', '/zawody', '/wyniki', '/wyniki/200fly?pool=50', '/rekordy', '/cele', '/statystyki', '/statystyki?okres=week', '/statystyki?okres=month', '/statystyki?okres=all', '/tydzien', '/sezon', '/samopoczucie', '/kariera', '/profil', '/ustawienia', '/frekwencja', '/wiecej', '/nie-ma'];
+    const routes = ['/', '/kalendarz', '/kalendarz?view=week', '/kalendarz?view=day', '/treningi', '/treningi?tab=dziennik', '/treningi/t1', '/grafiki', '/zawody', '/wyniki', '/wyniki/200fly?pool=50', '/rekordy', '/cele', '/statystyki', '/statystyki?okres=week', '/statystyki?okres=month', '/statystyki?okres=all', '/tydzien', '/sezon', '/samopoczucie', '/kariera', '/profil', '/ustawienia', '/frekwencja', '/wiecej', '/nie-ma'];
     for (const r of routes) {
       await go(r, 250);
       // Against the device width: on phones innerWidth grows together with overflowing content.

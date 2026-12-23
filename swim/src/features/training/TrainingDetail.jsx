@@ -37,6 +37,7 @@ export function TrainingDetail({ id }) {
   const onDelete = async () => {
     if (await deleteTraining(t)) goBack('/treningi');
   };
+  const schedule = t.scheduleId && state.schedules.find((s) => s.id === t.scheduleId);
   const canMove = t.status === 'planned' || t.status === 'missed';
 
   const more = () =>
@@ -130,6 +131,12 @@ export function TrainingDetail({ id }) {
         {original && (
           <List>
             <Row icon="History" iconColor="var(--orange)" title="Przełożony z" value={formatDate(original.date, 'medium')} href={`#/treningi/${original.id}`} />
+          </List>
+        )}
+
+        {schedule && (
+          <List footer="Zmiana tego treningu dotyczy tylko jednego dnia. Aby zmienić wszystkie, edytuj grafik.">
+            <Row icon="Repeat" iconColor="var(--indigo)" title={schedule.name} subtitle="Stały grafik" onClick={() => ui.openEditor('schedule', { item: schedule })} />
           </List>
         )}
 

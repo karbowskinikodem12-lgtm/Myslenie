@@ -144,6 +144,9 @@ function WeekPlan() {
       </div>
 
       <div className="row wrap" style={{ justifyContent: 'center', gap: 10, marginTop: 6 }}>
+        <Button variant="tinted" color="var(--indigo)" icon="Repeat" onClick={() => navigate('/grafiki')}>
+          Stałe grafiki
+        </Button>
         <Button variant="tinted" icon="Copy" onClick={copyWeek}>
           Kopiuj plan na kolejny tydzień
         </Button>

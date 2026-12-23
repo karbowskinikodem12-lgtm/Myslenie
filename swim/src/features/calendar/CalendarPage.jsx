@@ -23,6 +23,7 @@ export function useAddMenu() {
         { label: 'Trening w wodzie', onClick: () => ui.openEditor('training', { defaults: { kind: 'swim', date, time } }) },
         { label: 'Trening na sucho', onClick: () => ui.openEditor('training', { defaults: { kind: 'dry', date, time } }) },
         { label: 'Fizjoterapia / masaż / regeneracja', onClick: () => ui.openEditor('training', { defaults: { kind: 'recovery', date, time } }) },
+        { label: 'Stały grafik', onClick: () => ui.openEditor('schedule') },
         { label: 'Zawody', onClick: () => ui.openEditor('competition', { defaults: { startDate: date } }) },
         { label: 'Dzień odpoczynku / wydarzenie', onClick: () => ui.openEditor('event', { defaults: { date, time } }) },
       ],

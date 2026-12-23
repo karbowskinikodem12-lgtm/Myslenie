@@ -1,10 +1,11 @@
 import { DEFAULT_EVENTS, GOAL_STATUS, TRAINING_KINDS, TRAINING_STATUS } from './constants.js';
 import { parseDate } from '../lib/dates.js';
 
+// 3: `schedules` collection (fixed weekly schedules).
 // 2: `wellness` collection, `quarantine` for unreadable records, `meta.demo`.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
-export const COLLECTIONS = ['seasons', 'trainings', 'competitions', 'results', 'goals', 'events', 'timeline', 'customEvents', 'wellness'];
+export const COLLECTIONS = ['seasons', 'trainings', 'competitions', 'results', 'goals', 'events', 'timeline', 'customEvents', 'wellness', 'schedules'];
 
 function defaultSeason() {
   const now = new Date();
@@ -51,6 +52,7 @@ export function createEmptyState() {
     timeline: [],
     customEvents: [],
     wellness: [],
+    schedules: [],
     quarantine: [],
     meta: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), deleted: [] },
   };
@@ -87,7 +89,7 @@ export function normalizeState(raw) {
   return out;
 }
 
-const DATE_FIELD = { trainings: 'date', competitions: 'startDate', results: 'date', events: 'date', timeline: 'date', wellness: 'date' };
+const DATE_FIELD = { trainings: 'date', competitions: 'startDate', results: 'date', events: 'date', timeline: 'date', wellness: 'date', schedules: 'startDate' };
 
 /**
  * One damaged record must never take the whole app down. Fields with a safe default are
@@ -106,6 +108,16 @@ function repairRecord(collection, item) {
     if (t.swim && !Array.isArray(t.swim.blocks)) t.swim = { ...t.swim, blocks: [] };
     if (t.swim?.blocks?.some((b) => !Array.isArray(b?.sets))) t.swim = { ...t.swim, blocks: t.swim.blocks.filter(Boolean).map((b) => ({ ...b, sets: Array.isArray(b.sets) ? b.sets : [] })) };
     return t;
+  }
+  if (collection === 'schedules') {
+    const list = (x) => (Array.isArray(x) ? x : []);
+    return {
+      ...item,
+      name: String(item.name || 'Grafik'),
+      active: item.active !== false,
+      slots: list(item.slots).filter((s) => s?.id && s.time && Array.isArray(s.days)).map((s) => ({ ...s, kind: TRAINING_KINDS[s.kind] ? s.kind : 'swim' })),
+      breaks: list(item.breaks).filter((b) => parseDate(b?.from) && parseDate(b?.to)),
+    };
   }
   if (collection === 'competitions') return { ...item, name: String(item.name || 'Zawody'), priority: item.priority || 'normal' };
   if (collection === 'goals') return { ...item, title: String(item.title || 'Cel'), status: GOAL_STATUS[item.status] ? item.status : 'active' };

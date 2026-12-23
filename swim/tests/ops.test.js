@@ -3,7 +3,7 @@ import { applyToSeries, completedSwim, followingInSeries, freshCopy, postponeEff
 import { comparePeriods, competitionPrep, delta, periodRange, recordHistory, regularity, weekSummary, wellnessAverages } from '../src/lib/analysis.js';
 import { attendance, pbStats, totals } from '../src/lib/stats.js';
 import { changedRecords, reducer } from '../src/data/reducer.js';
-import { createEmptyState, mergeStates, normalizeState } from '../src/data/schema.js';
+import { createEmptyState, SCHEMA_VERSION, mergeStates, normalizeState } from '../src/data/schema.js';
 
 const swim = (id, date, x = {}) => ({ id, kind: 'swim', title: id, date, time: '17:00', durationMin: 90, status: 'planned', swim: { plannedDistance: 5000, actualDistance: null, blocks: [], strokes: [] }, ...x });
 const done = (id, date, m = 4000, x = {}) => swim(id, date, { status: 'done', swim: { plannedDistance: 5000, actualDistance: m, blocks: [], strokes: [] }, ...x });
@@ -108,7 +108,8 @@ describe('comparisons and summaries', () => {
 describe('data safety', () => {
   it('old saves are upgraded without losing records; unreadable ones are set aside', () => {
     const s = normalizeState({ schemaVersion: 1, profile: { firstName: 'A' }, trainings: [swim('a', '2026-12-01'), { id: 'x', kind: 'swim', status: 'done' }, null] });
-    expect(s.schemaVersion).toBe(2);
+    expect(s.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(s.schedules).toEqual([]);
     expect(s.wellness).toEqual([]);
     expect(s.trainings.map((t) => t.id)).toEqual(['a']);
     expect(s.quarantine.length).toBeGreaterThan(0);

@@ -53,6 +53,12 @@ export function reducer(state, action) {
       return touch(next);
     }
 
+    // Next weeks of a fixed schedule. Not an edit by the athlete, so `updatedAt` of the schedule stays.
+    case 'extendSchedule': {
+      const next = reducer(state, { type: 'upsertMany', collection: 'trainings', items: action.items });
+      return touch({ ...next, schedules: next.schedules.map((s) => (s.id === action.id ? { ...s, generatedUntil: action.until } : s)) });
+    }
+
     // Undo: puts back records exactly as they were and drops their tombstones.
     case 'restore': {
       let next = { ...state };

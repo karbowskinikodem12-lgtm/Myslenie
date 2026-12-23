@@ -31,7 +31,7 @@ async function run(mode, fn) {
   }
 }
 
-export const isEmptyState = (s) => !s.profile?.firstName && !['trainings', 'competitions', 'results', 'goals', 'events', 'timeline', 'wellness'].some((c) => s[c]?.length);
+export const isEmptyState = (s) => !s.profile?.firstName && !['trainings', 'competitions', 'results', 'goals', 'events', 'timeline', 'wellness', 'schedules'].some((c) => s[c]?.length);
 
 const summary = (s) => ({ trainings: s.trainings.length, results: s.results.length, competitions: s.competitions.length });
 

@@ -26,6 +26,9 @@ export function freshCopy(t, patch = {}) {
     milestone: false,
     milestoneTitle: '',
     seriesId: '',
+    scheduleId: '',
+    slotId: '',
+    scheduleDate: '',
     ...(t.swim ? { swim: { ...t.swim, actualDistance: null } } : {}),
     ...patch,
   };

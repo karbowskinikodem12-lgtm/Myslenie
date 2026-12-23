@@ -208,7 +208,7 @@ export function SettingsPage() {
             <Icon name="Waves" size={18} stroke={2.4} />
           </div>
           <b>Swim Elite Pro</b>
-          <div className="t-footnote muted">Wersja 1.1 · Twoje dane zostają na tym urządzeniu</div>
+          <div className="t-footnote muted">Wersja 1.2 · Twoje dane zostają na tym urządzeniu</div>
         </div>
       </div>
     </Page>

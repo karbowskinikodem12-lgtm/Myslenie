@@ -1493,3 +1493,31 @@ a.lrow:active {
     white-space: normal;
   }
 }
+
+/* ---------- Fixed schedules ---------- */
+.sched-week {
+  margin: 12px 0;
+}
+.sched-day {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: 8px 0;
+  border-top: 0.5px solid var(--separator);
+}
+.sched-day > b {
+  font-size: 14px;
+  line-height: 28px;
+  color: var(--label-2);
+}
+.sched-slot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  font-size: 15px;
+}
+.sched-slot .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

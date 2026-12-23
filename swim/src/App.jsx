@@ -33,6 +33,8 @@ import { SeasonEditor } from './features/profile/SeasonEditor.jsx';
 import { SettingsPage } from './features/profile/SettingsPage.jsx';
 import { MorePage } from './features/MorePage.jsx';
 import { RescheduleSheet } from './features/training/RescheduleEditor.jsx';
+import { SchedulesPage } from './features/schedule/SchedulesPage.jsx';
+import { ScheduleEditor } from './features/schedule/ScheduleEditor.jsx';
 import { WeekPage } from './features/stats/WeekPage.jsx';
 import { SeasonPage } from './features/stats/SeasonPage.jsx';
 import { RecordsPage } from './features/results/RecordsPage.jsx';
@@ -46,6 +48,7 @@ import { exportJSON } from './lib/exporter.js';
 
 const EDITORS = {
   training: TrainingEditor,
+  schedule: ScheduleEditor,
   status: StatusEditor,
   reschedule: RescheduleSheet,
   wellness: WellnessEditor,
@@ -66,6 +69,7 @@ const NAV = [
   ] },
   { group: 'Trening', items: [
     { href: '#/treningi', id: 'treningi', label: 'Plan i dziennik', icon: 'Waves', color: 'var(--cat-swim)' },
+    { href: '#/grafiki', id: 'grafiki', label: 'Stałe grafiki', icon: 'Repeat', color: 'var(--indigo)' },
     { href: '#/frekwencja', id: 'frekwencja', label: 'Frekwencja', icon: 'ChartPie', color: 'var(--teal)' },
     { href: '#/samopoczucie', id: 'samopoczucie', label: 'Samopoczucie', icon: 'HeartPulse', color: 'var(--cat-recovery)' },
     { href: '#/cele', id: 'cele', label: 'Moje cele', icon: 'Target', color: 'var(--green)' },
@@ -82,7 +86,7 @@ const NAV = [
 const TABS = [
   { href: '#/', ids: [''], label: 'Pulpit', icon: 'LayoutGrid' },
   { href: '#/kalendarz', ids: ['kalendarz'], label: 'Kalendarz', icon: 'Calendar' },
-  { href: '#/treningi', ids: ['treningi', 'frekwencja'], label: 'Treningi', icon: 'Waves' },
+  { href: '#/treningi', ids: ['treningi', 'grafiki', 'frekwencja'], label: 'Treningi', icon: 'Waves' },
   { href: '#/zawody', ids: ['zawody', 'wyniki', 'rekordy'], label: 'Zawody', icon: 'Medal' },
   { href: '#/wiecej', ids: ['wiecej', 'cele', 'statystyki', 'tydzien', 'sezon', 'samopoczucie', 'kariera', 'profil', 'ustawienia'], label: 'Więcej', icon: 'Ellipsis' },
 ];
@@ -96,6 +100,8 @@ function Screen({ route }) {
       return <CalendarPage />;
     case 'treningi':
       return b ? <TrainingDetail id={b} /> : <TrainingsPage />;
+    case 'grafiki':
+      return <SchedulesPage />;
     case 'frekwencja':
       return <AttendancePage />;
     case 'zawody':

@@ -15,6 +15,7 @@ export function MorePage() {
         </List>
         <List header="Sport" style={{ '--i': 1 }}>
           <Row href="#/cele" icon="Target" iconColor="var(--green)" title="Moje cele" value={state.goals.filter((g) => g.status === 'active').length || ''} />
+          <Row href="#/grafiki" icon="Repeat" iconColor="var(--indigo)" title="Stałe grafiki" />
           <Row href="#/wyniki" icon="Timer" iconColor="var(--pink)" title="Wyniki i rekordy" />
           <Row href="#/rekordy" icon="Zap" iconColor="var(--orange)" title="Historia rekordów" />
           <Row href="#/statystyki" icon="ChartColumn" iconColor="var(--indigo)" title="Statystyki i analiza" />

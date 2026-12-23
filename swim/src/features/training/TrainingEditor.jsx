@@ -215,7 +215,7 @@ export function TrainingEditor({ item, defaults = {}, onClose }) {
         {v.milestone && <TextField label="Tytuł na osi czasu" placeholder={v.title || 'np. Pierwsze 10 km'} {...f.bind('milestoneTitle')} />}
       </FGroup>
 
-      <RepeatSection f={f} dates={repeats} isNew={isNew} />
+      {!item?.scheduleId && <RepeatSection f={f} dates={repeats} isNew={isNew} />}
 
       {!isNew && (
         <div style={{ marginTop: 26 }}>

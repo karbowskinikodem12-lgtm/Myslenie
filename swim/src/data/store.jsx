@@ -4,6 +4,7 @@ import { createEmptyState, mergeStates, normalizeState } from './schema.js';
 import { createDefaultAdapter } from './storage.js';
 import { backupBefore, dailyBackup } from './backups.js';
 import { createDemoState } from './demo.js';
+import { extendSchedule } from './schedules.js';
 import { uid } from '../lib/id.js';
 
 const StoreContext = createContext(null);
@@ -43,6 +44,25 @@ export function StoreProvider({ adapter: adapterProp, children }) {
       unsub();
     };
   }, [adapter]);
+
+  // Fixed schedules reach a set number of weeks ahead: checked at start, after a change and
+  // whenever the app comes back to the screen (it can stay open for days).
+  useEffect(() => {
+    if (!ready) return undefined;
+    const extend = () => {
+      if (document.hidden) return;
+      let { trainings } = latest.current;
+      for (const s of latest.current.schedules) {
+        const r = extendSchedule(s, trainings);
+        if (!r) continue;
+        trainings = [...trainings, ...r.items];
+        dispatch({ type: 'extendSchedule', id: s.id, ...r });
+      }
+    };
+    extend();
+    document.addEventListener('visibilitychange', extend);
+    return () => document.removeEventListener('visibilitychange', extend);
+  }, [ready, state.schedules]);
 
   // Persist every change after the initial load.
   useEffect(() => {
@@ -92,6 +112,8 @@ export function StoreProvider({ adapter: adapterProp, children }) {
         return list;
       },
       remove: (collection, id) => undoable([{ type: 'remove', collection, id }]),
+      /** Several actions as one step; returns undo for what was changed or removed. */
+      apply: undoable,
       removeMany: (collection, ids) => undoable(ids.map((id) => ({ type: 'remove', collection, id }))),
       updateProfile: (patch) => dispatch({ type: 'profile', patch }),
       updateSettings: (patch) => dispatch({ type: 'settings', patch }),
